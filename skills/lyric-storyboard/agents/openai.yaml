@@ -1,0 +1,4 @@
+interface:
+  display_name: "歌词分镜"
+  short_description: "把有时间轴的歌词转成有连续动作、统一画风和实际预览画面的 MV 分镜"
+  default_prompt: "用 $lyric-storyboard 读懂这段歌词，把情绪转折设计成连贯镜头，并展示代表画面。"

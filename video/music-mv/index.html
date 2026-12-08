@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>Framebeat MV</title><style>html,body{margin:0;background:#000;overflow:hidden}</style></head>
+<body>
+<script src="kit.js"></script>
+<script src="project.js"></script>
+<script src="illustrations.js"></script>
+<script src="style-renderers.js"></script>
+<script src="scene.js"></script>
+<script>
+  const project = window.PROJECT;
+  const {width: W, height: H} = project.format;
+  window.SONG = {...project.song, file: 'song.wav'};
+  window.PLAN = project.scenes.slice(1).map(s => [Math.max(0, s.from / 24 - .48), s.from / 24]);
+  MV.page({
+    W, H, fps: 24, duration: project.frames / 24,
+    draw: (g, t) => FramebeatDraw(g, project, W, H, t),
+  });
+</script>
+</body>
+</html>

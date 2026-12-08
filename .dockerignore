@@ -1,0 +1,14 @@
+*
+!index.html
+!package.json
+!package-lock.json
+!client/
+!public/
+!server/
+!shared/
+!skills/
+!vendor/
+!video/
+**/.env*
+**/__pycache__
+**/.DS_Store

@@ -1,0 +1,33 @@
+{
+  "name": "framebeat-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "npm start",
+    "start": "npm run build && node --env-file-if-exists=.env.local server/index.js",
+    "check": "node --check server/index.js && node --check server/music.js && node --check server/agent.js && node --check server/render.js && node --check server/scenes.js && npm run build",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "@ffprobe-installer/ffprobe": "^2.1.2",
+    "@napi-rs/canvas": "^1.2.1",
+    "@remotion/bundler": "^4.0.548",
+    "@remotion/player": "^4.0.548",
+    "@remotion/renderer": "^4.0.548",
+    "@xhacker/qmcwasm": "1.0.0",
+    "express": "^5.3.0",
+    "lucide-react": "^1.88.0",
+    "multer": "^2.5.0",
+    "opencc-js": "^1.4.2",
+    "puppeteer-core": "^26.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.548",
+    "vite": "^8.4.1"
+  }
+}

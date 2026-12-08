@@ -1,0 +1,11 @@
+node_modules/
+.env*
+!.env.example
+.mv-jobs/
+.DS_Store
+dist/
+.mv-venv/
+.mv-lyrics-venv/
+__pycache__/
+/public/demo/sudi.mp4
+/public/demo/sudi-poster.jpg
