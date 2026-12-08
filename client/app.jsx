@@ -203,7 +203,7 @@ function MotionReview({draft, project, onMoment}) {
   </section>;
 }
 
-function Viewer({project, direction, reference, asset, stage, exportAction, exportError, onPrepare, onReturn, selected, seekRequest, pauseRequest, onError, onPosition}) {
+function Viewer({project, direction, reference, asset, loadingMaterial, lyricsStatus, lyricsPending, stage, exportAction, exportError, onPrepare, onReturn, selected, seekRequest, pauseRequest, onError, onPosition}) {
   const audio = useRef(), canvas = useRef(), frame = useRef(), remotion = useRef(), reel = useRef(), nativeFrame = useRef(), current = useRef(0);
   const [running, setRunning] = useState(false), [pos, setPos] = useState(0), [demo, setDemo] = useState(false);
   const [reelDuration, setReelDuration] = useState(6);
@@ -216,7 +216,9 @@ function Viewer({project, direction, reference, asset, stage, exportAction, expo
   }, []);
   const seekNative = useCallback(t => nativeFrame.current?.contentWindow?.postMessage({framebeatSeek: true, time: t}, '*'), []);
   const useLegacy = !reference && project && project.engine !== 'music-mv';
-  const empty = !reference && !project;
+  const empty = Boolean(loadingMaterial) || (!reference && !project);
+  const monitorTitle = loadingMaterial?.title || songTitle(asset) || (stage ? 'Agent 正在制作' : '从你的歌曲开始');
+  const monitorStatus = loadingMaterial?.status || stage || lyricsStatus;
   const aspect = reference ? Object.values(settings).find(item => item.label === direction.nativeRatio)
     : project?.format || settings.landscape;
   const duration = official ? reelDuration : (project?.frames || 144) / 24;
@@ -326,19 +328,20 @@ function Viewer({project, direction, reference, asset, stage, exportAction, expo
     <div className={'panel-top' + (exportAction && !reference ? ' has-export' : '')}>
       <div className="panel-label"><Clapperboard size={16}/><h2>预览监视器</h2></div>
       <div className="viewer-top-tools">
-        {reference && <button className="small-action" onClick={onReturn}>{project ? '返回项目' : '关闭样片'}</button>}
+        {reference && !empty && <button className="small-action" onClick={onReturn}>{project ? '返回项目' : '关闭样片'}</button>}
         {!empty && <><span className="status-pill"><i/>{reference ? '画风参考' : project.previewOnly ? (project.audio ? 'Agent 原声预览' : 'Agent 画格预览') : project.generation?.source === 'agent' ? 'Agent 生成动画' : '项目动画'}</span>
           <span className="mono format-chip">{aspect.label}</span></>}
-        {!reference && exportAction}
+        {!reference && !loadingMaterial && exportAction}
       </div>
     </div>
     {!reference && exportError && <p className="export-error" role="alert">{exportError}</p>}
     {empty ? <div className="empty-monitor">
       <div>
-        {stage ? <LoaderCircle className="spinner" size={27}/> : <Clapperboard size={27}/>}
-        <h3>{stage ? 'Agent 正在制作' : asset ? '准备为这首歌创作' : '从你的歌曲开始'}</h3>
-        {stage ? <p>{stage}</p> : <>
-          <p>{asset ? '选择画风，写下想在画面中发生的事。' : '搜索或上传音频，再用提示词描述你的画面。'}</p>
+        {loadingMaterial || stage || lyricsPending ? <LoaderCircle className="spinner" size={27}/> : <Clapperboard size={27}/>}
+        <h3>{monitorTitle}</h3>
+        {monitorStatus && <p className="monitor-status" role="status">{monitorStatus}</p>}
+        {!loadingMaterial && !stage && <>
+          {!asset && <p>搜索或上传音频，再用提示词描述你的画面。</p>}
           <button className="small-action" onClick={onPrepare}>{asset ? '打开导演设定' : '添加歌曲'}</button>
         </>}
       </div>
@@ -453,7 +456,7 @@ function SearchResults({results, searched, onImport}) {
         {item.provider ? <a href={item.url} target="_blank" rel="noreferrer">{item.source} · {item.provider}<ExternalLink size={10}/></a>
           : <a href={item.url} target="_blank" rel="noreferrer">{item.license || item.source}<ExternalLink size={10}/></a>}
       </div>
-      {item.importable ? <button type="button" onClick={() => onImport(item.id)}>{item.provider ? '使用' : '导入'}</button> :
+      {item.importable ? <button type="button" onClick={() => onImport(item)}>{item.provider ? '使用' : '导入'}</button> :
         item.provider ? <a className="result-listen" href={item.url} target="_blank" rel="noreferrer"
           aria-label={'试听' + item.title + '（' + item.provider + '）'}>试听<ExternalLink size={11}/></a> : <span className="result-tag">目录</span>}
     </article>)}
@@ -467,6 +470,7 @@ function App() {
   const [asset, setAsset] = useState(null), [source, setSource] = useState('search'), [query, setQuery] = useState(''), [results, setResults] = useState(null), [searched, setSearched] = useState(false);
   const [catalog, setCatalog] = useState('music-library');
   const [mp3File, setMp3File] = useState(null);
+  const [loadingMaterial, setLoadingMaterial] = useState(null);
   const [offset, setOffset] = useState(0), [end, setEnd] = useState(0), [srt, setSrt] = useState(null);
   const [rangeMode, setRangeMode] = useState('lyrics');
   const [lyricsText, setLyricsText] = useState(''), [showLyrics, setShowLyrics] = useState(true);
@@ -510,9 +514,13 @@ function App() {
   const canOptimizeExisting = project?.lyricStoryboard && asset && boardInputs === savedBoardKey(project, asset.duration);
   const staleMotionDraft = Boolean(draftBoard?.motionSkill && !activeMotionDraft);
   const transcribing = ['queued', 'transcribing'].includes(transcription?.status);
+  const lyricsFound = transcription?.cues?.length || 0;
+  const referenceLyrics = transcription?.online && !transcription.online.aligned;
   const transcriptionLabel = !transcription && asset ? '正在查找参考歌词…' :
-    transcription?.status === 'queued' ? '等待识别歌词' : transcription?.status === 'transcribing' ? '正在核对演唱时间…'
-    : transcription?.status === 'done' ? (transcription.cues?.length ? '已识别 ' + transcription.cues.length + ' 句歌词' : '未识别到清晰歌词')
+    transcription?.status === 'queued' ? (referenceLyrics ? '已找到参考歌词，等待校准…' : '等待识别歌词…')
+    : transcription?.status === 'transcribing' ? '正在核对演唱时间…'
+    : transcription?.status === 'done' ? (referenceLyrics ? '已匹配 ' + lyricsFound + ' 句参考歌词 · 请试听核对时间'
+      : lyricsFound ? '已识别 ' + lyricsFound + ' 句歌词' : '未识别到清晰歌词')
       : transcription?.error;
   const libraryMatch = transcription?.library;
   const reportPosition = useCallback(position => {
@@ -638,13 +646,20 @@ function App() {
     prepareInspector('audio');
     history.replaceState(null, '', '?audio=' + encodeURIComponent(next.id));
   }
+  function loadAudio(title, status, fetchAudio) {
+    run(status, async () => {
+      setLoadingMaterial({title, status});
+      try { setAudio(await fetchAudio()); }
+      finally { setLoadingMaterial(null); }
+    });
+  }
   function upload(file) {
     if (!file) return;
     setSource('upload');
-    run(/\.(?:ncm|mflac\d*|mgg\d*|qmc(?:0|3|flac|ogg))$/i.test(file.name) ? '正在识别并尝试解码音乐文件…' : '正在读取音频…', async () => {
-      const body = new FormData(); body.append('audio', file);
-      setAudio(await api('/api/uploads', body));
-    });
+    const status = /\.(?:ncm|mflac\d*|mgg\d*|qmc(?:0|3|flac|ogg))$/i.test(file.name)
+      ? '正在识别并尝试解码音乐文件…' : '正在读取音频…';
+    const body = new FormData(); body.append('audio', file);
+    loadAudio(fileTitle(file.name), status, () => api('/api/uploads', body));
   }
   function searchSongs() {
     if (query.trim().length < 2) { setError('请输入歌名或艺人'); return; }
@@ -653,8 +668,8 @@ function App() {
       setResults(found); setSearched(true);
     });
   }
-  function importSong(id) {
-    run('正在读取这首歌…', async () => { setAudio(await api('/api/songs/import', {id})); });
+  function importSong(item) {
+    loadAudio(item.title, '正在读取这首歌…', () => api('/api/songs/import', {id: item.id}));
   }
   function convertMp3() {
     run('正在转换 MP3…', async () => {
@@ -954,6 +969,7 @@ function App() {
         <div className="canvas-column">
           <GenerationProgress job={generation}/>
           <Viewer project={project} direction={sample || projectDirection || direction} reference={Boolean(sample)} asset={asset}
+            loadingMaterial={loadingMaterial} lyricsStatus={transcriptionLabel} lyricsPending={transcribing || (!transcription && Boolean(asset))}
             stage={generation?.status === 'working' ? generation.stage : undefined}
             exportAction={project && (!project.previewOnly || project.audio) &&
               (exported ? <a className="export-button" download={displayTitle + '.mp4'} href={exported.url}><ArrowDownToLine size={17}/> 下载 MP4</a> :
