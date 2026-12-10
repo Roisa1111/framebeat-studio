@@ -1,5 +1,5 @@
 export const pixelCastContract = `
-像素人物由 PixelCast.draw(g,id,{x,y,scale,facing,view,expression,action,u,toX}) 绘制。id 是 STORY.cast 的 lead 或 partner，g 是 320×180 左右的像素画布，x,y 是脚底在场景里的位置，scale=1 时身高约 75 格，facing 用 1 向右、-1 向左。view 可选 front、three-quarter、profile。圆脸、短鼻和带高光的侧视眼交代走路方向，需要读清表情时可切到同一角色的三分之四近景。expression 可选 calm、smile、worry、listen。action 可选 idle、walk、look、wave、turn、crouch、reach、pickup、hold、release，u 为动作线性进度 0–1。walk 始终传固定起点 x,y 与终点 toX,toY，内部计算抬脚、落脚及胯肩换重。crouch 固定鞋底，用髋、肩、头和手的相对变化来俯身。禁止用 canvas.rotate 或矩阵斜切转动整个人物。reach/pickup/hold/release 可传原始画布坐标 target:[x,y]，先接触再拿起道具；拿着走传 carrying:true。
+像素人物由 PixelCast.draw(g,id,{x,y,scale,facing,view,expression,action,u,toX}) 绘制。id 是 STORY.cast 的 lead 或 partner，g 是 320×180 左右的像素画布，x,y 是脚底在场景里的位置，scale=1 时身高约 75 格，facing 用 1 向右、-1 向左。view 可选 front、three-quarter、profile。圆脸、短鼻和带高光的侧视眼交代走路方向，需要读清表情时可切到同一角色的三分之四近景。expression 可选 calm、smile、worry、listen。action 可选 idle、walk、look、wave、turn、crouch、reach、pickup、hold、release，u 为动作线性进度 0–1。walk 始终传固定起点 x,y 与终点 toX,toY，内部计算抬脚、落脚及胯肩换重。crouch 固定鞋底，用髋、肩、头和手的相对变化来俯身。贯穿一个俯身镜头保持 action=crouch，从 u=.10 到 .53 做预备和下沉，.53 到 .72 保持姿势可微调 target，.72 后收势。避免在发力或接触时临时切换到另一个 action，导致姿势跳变。禁止用 canvas.rotate 或矩阵斜切转动整个人物。reach/pickup/hold/release 可传原始画布坐标 target:[x,y]，先接触再拿起道具；拿着走传 carrying:true。
 有 shot.visual.onScreen 的镜头实际画出其中的人。人物近景也用同一套精灵，可把脚放到画面下沿以外，保留必要的肩、领口和发根。每个角色在一个绘制步骤里合成，不独立移动头发、脸、肢体或衣服。PixelCast.measure(id,opts).hand 和 PixelCast.draw(g,id,opts).hand 返回同一接触点。可用 const [hx,hy]=point，也可用 point.x、point.y。用 attached 决定道具何时随手走，feet[].planted/point 检查落脚点。明确安排动作开始、接触、停顿和收尾。动作靠姿势、视线、停顿和道具接触交代。不要在人物上叠画自行制作的手或脸。画面整体要限色时先加入 PixelCast.palette()。
 `;
 
@@ -78,7 +78,7 @@ export function pixelCastRuntime(cast) {
     const dir = distance ? Math.sign(distance) : turning > .5 ? -side : side;
     const front = view === 'front' || action === 'turn' && turning > .25 && turning < .75;
     const profile = view === 'profile' && !front;
-    const walk = groundedWalk(Math.abs(distance) / units, (toY - y) / units, t, profile ? [-3, 3] : [-4, 4], 7, 3.7);
+    const walk = groundedWalk(Math.abs(distance) / units, (toY - y) / units, t, profile ? [-3, 3] : [-4, 4], 8.8, 3.9);
     const width = Math.max(1, Math.round(layer.width * units)), height = Math.max(1, Math.round(layer.height * units));
     const ux = width / layer.width, uy = height / layer.height;
     const left = Math.round(x + dir * walk.advance * units - 26 * ux);
@@ -96,6 +96,7 @@ export function pixelCastRuntime(cast) {
     const lean = Math.round(walk.weight - effort * 2);
     const shoulderX = Math.round(effort * (low ? 6 : 4) + (distance ? 1 : 0));
     const shoulderY = Math.round(effort * 2);
+    const hemLift = Math.round(effort * 2.5);
     const headX = shoulderX + Math.round(effort * 2);
     const headY = shoulderY + Math.round(effort * 2);
     const feet = walk.feet.map(({x, y, lift}) => ({
@@ -126,7 +127,7 @@ export function pixelCastRuntime(cast) {
     const reachable = Math.hypot(point[0] - contactArm[0], point[1] - contactArm[1]) < 13.8;
     const attached = action === 'pickup' ? reachable && t >= .53 :
       action === 'release' ? !reachable || t < .53 : carrying || grip || action === 'hold';
-    return {actor, t, action, expression, feet, bob, lean, shoulderX, shoulderY, headX, headY,
+    return {actor, t, action, expression, feet, bob, lean, shoulderX, shoulderY, headX, headY, hemLift,
       nearArm, farArm, hand, attached, front, profile, dir, width, height, left, top, at};
   }
 
@@ -208,7 +209,7 @@ export function pixelCastRuntime(cast) {
   function draw(g, id, options) {
     const s = pose(id, options);
     const {actor, action, expression, front, profile, t, bob, lean, shoulderX, shoulderY,
-      headX, headY, feet, nearArm, farArm, attached} = s;
+      headX, headY, hemLift, feet, nearArm, farArm, attached} = s;
     const [skin, skinShade, blush] = skins[actor.skin] || skins.light;
     const [hair, hairMid, hairLight] = hairs[actor.look] || hairs.swept;
     const [coat, coatShade, coatLight, accent] = outfit(actor);
@@ -244,14 +245,15 @@ export function pixelCastRuntime(cast) {
     p.save();
     p.translate(lean, bob);
     const shoulder = (x, y) => [x + shoulderX, y + shoulderY];
-    shape([shoulder(20, 24), shoulder(30, 24), shoulder(34, 26), [36, 34], [34, 37],
-      [18, 37], [16, 35], shoulder(17, 29)], ink);
-    shape([shoulder(20, 25), shoulder(30, 25), shoulder(33, 27), [34, 34], [32, 36],
-      [19, 36], [18, 34]], coat);
-    shape([shoulder(30, 26), shoulder(33, 27), [34, 34], [32, 36], [26, 36], [30, 33]], coatShade);
-    box(20 + shoulderX, 29 + shoulderY, 2, 3, coatLight);
-    shape([shoulder(27, 29), shoulder(28, 29), [28, 35], [27, 35]], coatShade);
-    box(28 + Math.round(shoulderX * .55), 32, 1, 1, cream);
+    const hem = (x, y) => [x, y - hemLift];
+    shape([shoulder(20, 24), shoulder(30, 24), shoulder(34, 26), hem(36, 35), hem(34, 37),
+      hem(18, 37), hem(16, 35), shoulder(17, 29)], ink);
+    shape([shoulder(20, 25), shoulder(30, 25), shoulder(33, 27), hem(34, 34), hem(32, 36),
+      hem(19, 36), hem(18, 34)], coat);
+    shape([shoulder(30, 26), shoulder(33, 27), hem(34, 34), hem(32, 36), hem(26, 36), hem(30, 33)], coatShade);
+    box(20 + shoulderX, 29 + shoulderY, 2, 2, coatLight);
+    shape([shoulder(27, 29), shoulder(28, 29), hem(28, 35), hem(27, 35)], coatShade);
+    box(28 + Math.round(shoulderX * .55), 31, 1, 1, cream);
 
     shape([[23 + headX, 21 + headY], [31 + headX, 21 + headY],
       shoulder(31, 27), shoulder(23, 27)], ink);
