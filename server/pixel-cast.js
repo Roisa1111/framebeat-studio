@@ -1,5 +1,5 @@
 export const pixelCastContract = `
-像素人物由 PixelCast.draw(g,id,{x,y,scale,facing,view,expression,action,u,toX}) 绘制。id 是 STORY.cast 的 lead 或 partner，g 是 320×180 左右的像素画布，x,y 是脚底在场景里的位置，scale=1 时身高约 75 格，facing 用 1 向右、-1 向左。view 可选 front、three-quarter、profile，换机位时同一角色可切换这三种视角。expression 可选 calm、smile、worry、listen。action 可选 idle、walk、look、wave、reach、crouch，u 为 0–1。walk 从 x 走到 toX，x 和 toX 在整段动作中保持固定。crouch 保持脚底在指定 y，上身下沉、手前探，适合俯看低处物件。不用旋转整张精灵代替俯身动作。拿道具时传 grip:true，袖口与手仍共用一个腕点。
+像素人物由 PixelCast.draw(g,id,{x,y,scale,facing,view,expression,action,u,toX}) 绘制。id 是 STORY.cast 的 lead 或 partner，g 是 320×180 左右的像素画布，x,y 是脚底在场景里的位置，scale=1 时身高约 75 格，facing 用 1 向右、-1 向左。view 可选 front、three-quarter、profile。侧脸用独立脸型和较小的侧视眼交代走路方向，需要读清表情时可切到同一角色的三分之四近景。expression 可选 calm、smile、worry、listen。action 可选 idle、walk、look、wave、reach、crouch，u 为 0–1。walk 从 x 走到 toX，x 和 toX 在整段动作中保持固定。crouch 保持脚底在指定 y，上身下沉、手前探，适合俯看低处物件。不用旋转整张精灵代替俯身动作。拿道具时传 grip:true，袖口与手仍共用一个腕点。
 有 shot.visual.onScreen 的镜头实际画出其中的人。人物近景也用同一套精灵，可把脚放到画面下沿以外，保留必要的肩、领口和发根。每个角色在一个绘制步骤里合成，不独立移动头发、脸、肢体或衣服。PixelCast.measure(id,opts).hand 和 PixelCast.draw(g,id,opts).hand 返回同一接触点。可用 const [hx,hy]=point，也可用 point.x、point.y，据此绘制接到手上的道具。动作靠姿势、视线、停顿和道具接触交代。不要在人物上叠画自行制作的手或脸。画面整体要限色时先加入 PixelCast.palette()。
 `;
 
@@ -126,6 +126,48 @@ export function pixelCastRuntime(cast) {
     if (grip) box(wx, wy + 2, 2, 1, cuff);
   }
 
+  function drawProfile({look, expression, gaze, blink, hair, hairMid, hairLight, skin, skinShade, blush, accent}) {
+    shape([[17, 10], [22, 6], [30, 5], [34, 7], [37, 11], [36, 16], [37, 17],
+      [38, 18], [38, 20], [37, 21], [36, 23], [34, 25], [28, 25], [24, 23],
+      [21, 22], [18, 19]], ink);
+    shape([[20, 11], [25, 8], [31, 8], [34, 10], [36, 13], [35, 16], [36, 18],
+      [37, 18], [37, 20], [36, 21], [35, 23], [34, 24], [29, 24], [25, 22], [21, 21]], skin);
+    shape([[21, 15], [25, 16], [24, 20], [27, 22], [30, 23], [35, 22], [34, 24],
+      [29, 24], [25, 22], [21, 21]], skinShade);
+
+    shape([[15, 11], [18, 7], [23, 4], [30, 4], [35, 6], [38, 10], [37, 13], [35, 13],
+      [33, 11], [30, 12], [27, 15], [24, 16], [22, 20], [21, 23],
+      [17, 23], [15, 20], [14, 16]], hair);
+    shape([[17, 10], [21, 7], [27, 5], [33, 6], [30, 8], [25, 7], [21, 9], [19, 12]], hairMid);
+    box(23, 7, 4, 1, hairLight);
+
+    // A small ear breaks the sideburn. The eye sits behind the nose bridge.
+    box(23, 17, 3, 3, skinShade);
+    box(24, 17, 2, 2, skin);
+    box(25, 18, 1, 1, blush);
+    box(30, 19, 3, 1, blush);
+    box(30, expression === 'worry' ? 13 : 14, 3, 1, hairMid);
+    if (blink) box(31, 17, 3, 1, hair);
+    else {
+      box(30, 16, 4, 3, specular);
+      box(30 + gaze, 16, 2, 3, ink);
+      box(30 + gaze, 16, 1, 1, specular);
+    }
+    box(33, 22, 2, 1, hairMid);
+    if (expression === 'smile') box(32, 21, 1, 1, hairMid);
+
+    if (look === 'cap') {
+      shape([[15, 9], [19, 5], [24, 3], [31, 3], [36, 6], [38, 9],
+        [42, 10], [41, 12], [34, 12], [32, 10], [16, 11]], accent);
+      box(23, 5, 7, 1, cream);
+    } else if (look === 'swept') {
+      shape([[22, 6], [25, 2], [27, 2], [26, 6], [30, 5], [27, 8]], hairMid);
+    } else {
+      box(24, 12, 4, 1, accent);
+      box(25, 11, 2, 1, cream);
+    }
+  }
+
   function draw(g, id, options) {
     const s = pose(id, options);
     const {actor, action, expression, front, profile, t, bob, lean, crouch, legs, hand, grip} = s;
@@ -149,9 +191,15 @@ export function pixelCastRuntime(cast) {
     p.translate(lean, bob);
     if (long || isBob || waves) {
       const end = long ? 33 : isBob ? 26 : 24;
-      shape([[14, 10], [19, 5], [33, 6], [38, 13], [38, 19], [39, end - 4], [37, end],
-        [31, end], [27, end - 3], [21, end], [14, end - 1], [12, end - 4], [14, 18]], hair);
-      shape([[15, 13], [18, 12], [18, end - 6], [16, end - 2], [14, end - 3]], hairMid);
+      if (profile) {
+        shape([[16, 11], [21, 8], [28, 10], [26, 16], [24, 21], [25, end - 3],
+          [22, end], [16, end], [13, end - 3], [15, end - 8]], hair);
+        shape([[16, 17], [18, 15], [19, end - 6], [17, end - 2], [15, end - 3]], hairMid);
+      } else {
+        shape([[14, 10], [19, 5], [33, 6], [38, 13], [38, 19], [39, end - 4], [37, end],
+          [31, end], [27, end - 3], [21, end], [14, end - 1], [12, end - 4], [14, 18]], hair);
+        shape([[15, 13], [18, 12], [18, end - 6], [16, end - 2], [14, end - 3]], hairMid);
+      }
     }
     arm([19, 27], [16 + Math.round(legs[1].offset * .26), 34], ink, coatShade, coatLight, skinShade);
     shape([[20, 24], [30, 24], [34, 26], [36, 34], [34, 37], [18, 37], [16, 35], [17, 29]], ink);
@@ -167,52 +215,56 @@ export function pixelCastRuntime(cast) {
     shape([[21, 25], [24, 24], [27, 26], [30, 24], [33, 26], [30, 28], [26, 28]], accent);
     arm([32, 27], [hand[0] - lean, hand[1] - bob], ink, coat, coatLight, skin, grip);
 
-    const right = profile ? 39 : 37, left = front ? 14 : 15;
-    shape([[left, 11], [17, 8], [21, 5], [31, 5], [35, 7], [right - 1, 10],
-      [right, 18], [right + (profile ? 2 : 0), 20], [35, 22], [32, 25], [21, 25], [17, 23], [left, 20]], ink);
-    shape([[left + 2, 12], [21, 8], [32, 8], [35, 11], [right - 1, 18],
-      [right + (profile ? 1 : -1), 20], [34, 22], [31, 24], [22, 24], [18, 22], [left + 1, 19]], skin);
-    shape([[left + 1, 18], [left + 3, 19], [22, 22], [31, 23], [35, 21],
-      [34, 23], [31, 24], [22, 24], [18, 22]], skinShade);
-
-    if (front) {
-      shape([[14, 10], [18, 6], [22, 4], [31, 4], [36, 7], [38, 11], [37, 16],
-        [33, 13], [30, 15], [27, 12], [24, 15], [20, 13], [17, 17], [15, 16]], hair);
-    } else {
-      shape([[14, 12], [16, 8], [22, 5], [26, 4], [32, 5], [37, 8], [38, 12],
-        [34, 14], [30, 12], [28, 10], [25, 13], [20, 15], [18, 19], [15, 17]], hair);
-    }
-    shape([[17, 10], [21, 7], [28, 5], [33, 7], [29, 8], [23, 8], [20, 11]], hairMid);
-    box(21, 8, 4, 1, hairLight);
-    if (long || isBob || waves) {
-      shape([[16, 12], [20, 12], [18, 17], [18, 21], [17, long ? 29 : 24], [15, long ? 29 : 24], [14, 21]], hair);
-      box(16, 16, 1, waves ? 3 : 5, hairMid);
-      box(17, 13, 3, 1, accent);
-      box(18, 12, 2, 1, cream);
-    } else if (actor.look === 'cap') {
-      shape([[14, 9], [18, 5], [23, 3], [31, 3], [36, 6], [38, 10], [41, 11],
-        [40, 13], [33, 13], [30, 11], [16, 12]], accent);
-      box(22, 5, 8, 1, cream);
-    } else {
-      shape([[22, 6], [25, 2], [27, 2], [26, 6], [30, 5], [27, 8]], hairMid);
-    }
-
-    const blink = expression === 'listen' ? t > .42 && t < .66 : t > .79 && t < .87;
-    function eye(x, gaze) {
-      if (blink) {box(x, 18, 4, 1, hair); return;}
-      box(x, 16, 4, 4, specular);
-      box(x + gaze, 16, 2, 4, ink);
-      box(x + gaze, 16, 1, 1, specular);
-      box(x, expression === 'worry' ? 14 : 15, 3, 1, hairMid);
-    }
     const gaze = action === 'look' && t < .38 ? 1 : front ? 1 : 2;
-    if (!profile) eye(front ? 20 : 22, gaze);
-    eye(profile ? 32 : front ? 30 : 31, gaze);
-    if (!profile) box(front ? 18 : 20, 20, 3, 1, blush);
-    box(profile ? 31 : 34, 20, 2, 1, blush);
-    const mouth = profile ? 34 : front ? 26 : 28;
-    box(mouth, expression === 'worry' ? 21 : 22, 2, 1, hairMid);
-    if (expression === 'smile') box(mouth + 2, 21, 1, 1, hairMid);
+    const blink = expression === 'listen' ? t > .42 && t < .66 : t > .79 && t < .87;
+    if (profile) {
+      drawProfile({look: actor.look, expression, gaze, blink, hair, hairMid, hairLight, skin, skinShade, blush, accent});
+    } else {
+      const right = 37, left = front ? 14 : 15;
+      shape([[left, 11], [17, 8], [21, 5], [31, 5], [35, 7], [right - 1, 10],
+        [right, 18], [right, 20], [35, 22], [32, 25], [21, 25], [17, 23], [left, 20]], ink);
+      shape([[left + 2, 12], [21, 8], [32, 8], [35, 11], [right - 1, 18],
+        [right - 1, 20], [34, 22], [31, 24], [22, 24], [18, 22], [left + 1, 19]], skin);
+      shape([[left + 1, 18], [left + 3, 19], [22, 22], [31, 23], [35, 21],
+        [34, 23], [31, 24], [22, 24], [18, 22]], skinShade);
+
+      if (front) {
+        shape([[14, 10], [18, 6], [22, 4], [31, 4], [36, 7], [38, 11], [37, 16],
+          [33, 13], [30, 15], [27, 12], [24, 15], [20, 13], [17, 17], [15, 16]], hair);
+      } else {
+        shape([[14, 12], [16, 8], [22, 5], [26, 4], [32, 5], [37, 8], [38, 12],
+          [34, 14], [30, 12], [28, 10], [25, 13], [20, 15], [18, 19], [15, 17]], hair);
+      }
+      shape([[17, 10], [21, 7], [28, 5], [33, 7], [29, 8], [23, 8], [20, 11]], hairMid);
+      box(21, 8, 4, 1, hairLight);
+      if (long || isBob || waves) {
+        shape([[16, 12], [20, 12], [18, 17], [18, 21], [17, long ? 29 : 24], [15, long ? 29 : 24], [14, 21]], hair);
+        box(16, 16, 1, waves ? 3 : 5, hairMid);
+        box(17, 13, 3, 1, accent);
+        box(18, 12, 2, 1, cream);
+      } else if (actor.look === 'cap') {
+        shape([[14, 9], [18, 5], [23, 3], [31, 3], [36, 6], [38, 10], [41, 11],
+          [40, 13], [33, 13], [30, 11], [16, 12]], accent);
+        box(22, 5, 8, 1, cream);
+      } else {
+        shape([[22, 6], [25, 2], [27, 2], [26, 6], [30, 5], [27, 8]], hairMid);
+      }
+
+      function eye(x, gaze) {
+        if (blink) {box(x, 18, 4, 1, hair); return;}
+        box(x, 16, 4, 4, specular);
+        box(x + gaze, 16, 2, 4, ink);
+        box(x + gaze, 16, 1, 1, specular);
+        box(x, expression === 'worry' ? 14 : 15, 3, 1, hairMid);
+      }
+      eye(front ? 20 : 22, gaze);
+      eye(front ? 30 : 31, gaze);
+      box(front ? 18 : 20, 20, 3, 1, blush);
+      box(34, 20, 2, 1, blush);
+      const mouth = front ? 26 : 28;
+      box(mouth, expression === 'worry' ? 21 : 22, 2, 1, hairMid);
+      if (expression === 'smile') box(mouth + 2, 21, 1, 1, hairMid);
+    }
     p.restore();
 
     g.save();
