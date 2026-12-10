@@ -8,6 +8,12 @@ Framebeat Studio 是一个基于 AI Agent 的中文歌词分镜与音乐影像�
 
 > 2026 NCUAIX · AI Native 团队开放探索作品
 
+## 项目宣传片
+
+https://github.com/user-attachments/assets/290b9761-a32a-493b-8554-fb25fa018dd4
+
+[下载 1080p 原片（MP4）](https://raw.githubusercontent.com/Roisa1111/framebeat-studio/main/docs/media/framebeat-studio-ncuaix-vibe.mp4)
+
 ## 01. 项目背景
 
 音乐能够传递情绪，而影像能够让这种情绪变得更加具体。传统 MV 制作涉及分镜、动画、剪辑等多个环节，对于普通创作者而言具有较高的学习门槛。
