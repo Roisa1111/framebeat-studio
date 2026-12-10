@@ -38,7 +38,7 @@ const illustrated = new Set(directions.map(item => item.id));
 export function skillExportKey(project) {
   const key = expiringFileName(project.id + '-' + project.version, mediaExpiry(project.audio));
   if (!project.native) return key + (illustrated.has(project.styleId) ? '-r3' : '');
-  if (project.styleId === 'pixel') return key + '-native-pixel2';
+  if (project.styleId === 'pixel') return key + '-native-pixel3';
   const hasFigures = figureStyles.has(project.styleId) && selectedStory(project.storyDirection)?.cast.length;
   return key + (hasFigures ? '-native-figures2' : '-native');
 }

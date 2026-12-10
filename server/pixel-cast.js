@@ -1,5 +1,5 @@
 export const pixelCastContract = `
-像素人物由 PixelCast.draw(g,id,{x,y,scale,facing,view,expression,action,u,toX}) 绘制。id 是 STORY.cast 的 lead 或 partner，g 是 320×180 左右的像素画布，x,y 是脚底在场景里的位置，scale=1 时身高约 75 格，facing 用 1 向右、-1 向左。view 可选 front、three-quarter、profile。侧脸用独立脸型和较小的侧视眼交代走路方向，需要读清表情时可切到同一角色的三分之四近景。expression 可选 calm、smile、worry、listen。action 可选 idle、walk、look、wave、reach、crouch，u 为 0–1。walk 从 x 走到 toX，x 和 toX 在整段动作中保持固定。crouch 保持脚底在指定 y，上身下沉、手前探，适合俯看低处物件。不用旋转整张精灵代替俯身动作。拿道具时传 grip:true，袖口与手仍共用一个腕点。
+像素人物由 PixelCast.draw(g,id,{x,y,scale,facing,view,expression,action,u,toX}) 绘制。id 是 STORY.cast 的 lead 或 partner，g 是 320×180 左右的像素画布，x,y 是脚底在场景里的位置，scale=1 时身高约 75 格，facing 用 1 向右、-1 向左。view 可选 front、three-quarter、profile。圆脸、短鼻和带高光的侧视眼交代走路方向，需要读清表情时可切到同一角色的三分之四近景。expression 可选 calm、smile、worry、listen。action 可选 idle、walk、look、wave、reach、crouch，u 为 0–1。walk 从 x 走到 toX，x 和 toX 在整段动作中保持固定。crouch 保持脚底在指定 y，上身下沉、手前探，适合俯看低处物件。不用旋转整张精灵代替俯身动作。拿道具时传 grip:true，袖口与手仍共用一个腕点。
 有 shot.visual.onScreen 的镜头实际画出其中的人。人物近景也用同一套精灵，可把脚放到画面下沿以外，保留必要的肩、领口和发根。每个角色在一个绘制步骤里合成，不独立移动头发、脸、肢体或衣服。PixelCast.measure(id,opts).hand 和 PixelCast.draw(g,id,opts).hand 返回同一接触点。可用 const [hx,hy]=point，也可用 point.x、point.y，据此绘制接到手上的道具。动作靠姿势、视线、停顿和道具接触交代。不要在人物上叠画自行制作的手或脸。画面整体要限色时先加入 PixelCast.palette()。
 `;
 
@@ -127,34 +127,38 @@ export function pixelCastRuntime(cast) {
   }
 
   function drawProfile({look, expression, gaze, blink, hair, hairMid, hairLight, skin, skinShade, blush, accent}) {
-    shape([[17, 10], [22, 6], [30, 5], [34, 7], [37, 11], [36, 16], [37, 17],
-      [38, 18], [38, 20], [37, 21], [36, 23], [34, 25], [28, 25], [24, 23],
-      [21, 22], [18, 19]], ink);
-    shape([[20, 11], [25, 8], [31, 8], [34, 10], [36, 13], [35, 16], [36, 18],
-      [37, 18], [37, 20], [36, 21], [35, 23], [34, 24], [29, 24], [25, 22], [21, 21]], skin);
-    shape([[21, 15], [25, 16], [24, 20], [27, 22], [30, 23], [35, 22], [34, 24],
-      [29, 24], [25, 22], [21, 21]], skinShade);
+    shape([[19, 10], [24, 6], [31, 6], [35, 8], [37, 12], [37, 16],
+      [38, 18], [38, 19], [37, 20], [37, 22], [35, 24], [32, 25], [26, 25],
+      [22, 23], [19, 20]], skinShade);
+    shape([[20, 11], [25, 8], [32, 8], [35, 11], [36, 16],
+      [36, 18], [37, 18], [37, 19], [36, 20], [36, 22], [34, 23],
+      [32, 24], [26, 24], [22, 22], [20, 19]], skin);
 
-    shape([[15, 11], [18, 7], [23, 4], [30, 4], [35, 6], [38, 10], [37, 13], [35, 13],
-      [33, 11], [30, 12], [27, 15], [24, 16], [22, 20], [21, 23],
-      [17, 23], [15, 20], [14, 16]], hair);
-    shape([[17, 10], [21, 7], [27, 5], [33, 6], [30, 8], [25, 7], [21, 9], [19, 12]], hairMid);
-    box(23, 7, 4, 1, hairLight);
+    shape([[14, 12], [16, 8], [19, 6], [23, 4], [32, 4], [36, 6], [38, 9],
+      [38, 13], [36, 14], [34, 13], [32, 12], [30, 14], [28, 14], [26, 16],
+      [23, 16], [21, 19], [21, 22], [19, 24], [16, 23], [14, 20]], hair);
+    shape([[16, 12], [18, 9], [22, 6], [28, 5], [33, 6], [34, 7], [27, 7],
+      [24, 8], [21, 10], [19, 12]], hairMid);
+    box(22, 8, 4, 1, hairLight);
 
-    // A small ear breaks the sideburn. The eye sits behind the nose bridge.
-    box(23, 17, 3, 3, skinShade);
+    box(23, 17, 2, 3, skinShade);
     box(24, 17, 2, 2, skin);
-    box(25, 18, 1, 1, blush);
-    box(30, 19, 3, 1, blush);
-    box(30, expression === 'worry' ? 13 : 14, 3, 1, hairMid);
-    if (blink) box(31, 17, 3, 1, hair);
-    else {
-      box(30, 16, 4, 3, specular);
-      box(30 + gaze, 16, 2, 3, ink);
+    box(26, 20, 4, 2, blush);
+    box(25, 21, 1, 1, blush);
+    box(31, expression === 'worry' ? 13 : 14, 3, 1, hairMid);
+    if (blink) {
+      box(30, 17, 1, 1, hair);
+      box(31, 18, 3, 1, hair);
+      box(34, 17, 1, 1, hair);
+    } else {
+      box(30, 15, 4, 5, specular);
+      box(31, 15, 3, 1, hair);
+      box(30 + gaze, 16, 3, 3, hair);
+      box(31 + gaze, 19, 2, 1, hairMid);
       box(30 + gaze, 16, 1, 1, specular);
     }
     box(33, 22, 2, 1, hairMid);
-    if (expression === 'smile') box(32, 21, 1, 1, hairMid);
+    if (expression !== 'worry') box(35, 21, 1, 1, hairMid);
 
     if (look === 'cap') {
       shape([[15, 9], [19, 5], [24, 3], [31, 3], [36, 6], [38, 9],
@@ -216,7 +220,8 @@ export function pixelCastRuntime(cast) {
     arm([32, 27], [hand[0] - lean, hand[1] - bob], ink, coat, coatLight, skin, grip);
 
     const gaze = action === 'look' && t < .38 ? 1 : front ? 1 : 2;
-    const blink = expression === 'listen' ? t > .42 && t < .66 : t > .79 && t < .87;
+    const blink = expression === 'listen'
+      ? (profile ? t > .49 && t < .57 : t > .42 && t < .66) : t > .79 && t < .87;
     if (profile) {
       drawProfile({look: actor.look, expression, gaze, blink, hair, hairMid, hairLight, skin, skinShade, blush, accent});
     } else {
