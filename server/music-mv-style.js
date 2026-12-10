@@ -4,6 +4,7 @@ import path from 'node:path';
 import {promisify} from 'node:util';
 import ffmpeg from '@ffmpeg-installer/ffmpeg';
 import {directions} from '../shared/directions.js';
+import {pixelArtDirection} from './pixel-stage.js';
 
 const run = promisify(execFile);
 const skill = path.resolve('vendor/music-mv');
@@ -23,7 +24,7 @@ async function loadReference(id) {
     {encoding: 'buffer', timeout: 15000, maxBuffer: 2 * 1024 * 1024}),
   ]);
   if (!guide?.includes(example) || stdout.length < 4) throw Error('无法读取 music-mv 原版画风参考');
-  return {example, guide, image: 'data:image/jpeg;base64,' + stdout.toString('base64')};
+  return {example, guide: id === 'pixel' ? guide + pixelArtDirection : guide, image: 'data:image/jpeg;base64,' + stdout.toString('base64')};
 }
 
 export function musicMvStyle(id) {

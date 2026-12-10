@@ -6,6 +6,7 @@ import {figureMotionRuntime} from './figure-motion.js';
 import {figureStyles, storyFiguresRuntime} from './story-figures.js';
 import {selectedStory} from './story-direction.js';
 import {pixelCastRuntime} from './pixel-cast.js';
+import {pixelStageRuntime} from './pixel-stage.js';
 
 const official = path.resolve('vendor/music-mv');
 const kit = fs.readFile(path.join(official, 'templates/mv/kit.js'), 'utf8').then(source =>
@@ -97,7 +98,7 @@ function childRuntime() {
       if (VERIFY_CAST) window.PixelCast?.beginFrame();
       await art.draw(g, t, shot);
       if (VERIFY_CAST && shot.progress >= .30 && shot.progress <= .72) {
-        const missing = shot.visual?.onScreen?.find(id => !window.PixelCast.saw(id));
+        const missing = shot.visual?.onScreen?.find(id => !window.PixelCast.saw(id, g));
         if (missing) throw Error('第 ' + (shot.index + 1) + ' 镜中段缺少已排定的像素人物 ' + missing);
       }
     } finally {
@@ -290,6 +291,7 @@ export async function nativePage(project, directory, sourceOverride, {verifyCast
     ? '(' + storyFiguresRuntime.toString() + ')(' + literal(project.styleId) + ', STORY.cast);' : '';
   const pixelCast = project.styleId === 'pixel' && story?.cast.length && /\bPixelCast\b/.test(source)
     ? '(' + pixelCastRuntime.toString() + ')(STORY.cast);' : '';
+  const pixelStage = project.styleId === 'pixel' ? '(' + pixelStageRuntime.toString() + ')();' : '';
   const meta = {width: project.format.width, height: project.format.height, frames: project.frames, scenes: project.scenes,
     story,
     character: project.character, song: project.song, lyrics: project.showLyrics === false || (project.previewOnly && !project.audio) ? [] : project.lyrics,
@@ -306,7 +308,7 @@ window.addEventListener('error', e => parent.postMessage({nativeArtwork:true,typ
 window.addEventListener('unhandledrejection', e => parent.postMessage({nativeArtwork:true,type:'error',error:String(e.reason)},'*'));
 `;
   const child = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; form-action \'none\'; base-uri \'none\'"><style>html,body{margin:0;background:#000;overflow:hidden}</style><body>'
-    + [boot, runtime, woodblock, collage, '(' + figureMotionRuntime.toString() + ')();', figures, pixelCast,
+    + [boot, runtime, woodblock, collage, '(' + figureMotionRuntime.toString() + ')();', figures, pixelCast, pixelStage,
       source, '(' + childRuntime.toString() + ')();', '(' + childBridge.toString() + ')();'].map(script).join('');
   const info = `window.NATIVE_CHILD=${literal(child)};
 window.MV=${literal({W: meta.width, H: meta.height, duration: meta.frames / 24})};

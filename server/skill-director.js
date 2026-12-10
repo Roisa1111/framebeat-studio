@@ -8,6 +8,7 @@ import {selectedStory} from './story-direction.js';
 import {sceneCraft} from './scene-design.js';
 import {creativeSkill} from './creative-skills.js';
 import {pixelCastContract} from './pixel-cast.js';
+import {pixelStageContract} from './pixel-stage.js';
 import {brightSceneDirection} from './scene-lighting.js';
 import {musicMvStyle} from './music-mv-style.js';
 
@@ -40,7 +41,6 @@ const printContract = `本项目为浮世绘，沙盒中直接加载了上游 ex
 const collageContract = '\n纸艺拼贴直接调用官方 examples/collage/scene.html 的工具。用 PaperCollage.piece(name,{pts:[[x,y],...],paper,torn,margin,core,shadow}) 在 ready 里烘环境纸层与道具，PaperCollage.put(g,piece,x,y,rotation,scale) 贴到画布；纸种 white,cream,kraft,news,gingB,gingR,teal,tealD,navy,sky,sky2,peach,dawn,sunY,red,redD,mustard,skin,skinD,hair,brass,tape。PaperCollage.texture(g,"#RRGGBB") 可把上游自选色纸纹用于动态路径。PaperCollage.step(frame) 设置材质定格。按附图的色面分布与层次来画。依据歌词调色，保留明亮纸底或可辨识的冷暖对照，重点色用于动作焦点。撕纸白纸芯和投影跟每件物体的独立轮廓。宿主会按歌词时间将字幕贴到撕纸条上。';
 
 const crayonContract = '\n蜡笔／水彩按原版的干湿分工画。人物采用亲和的绘本比例，用发型、发饰、服色区分角色，在各景别保持同一轮廓和色系，表情用视线、眉眼和嘴角微动。依据本歌的场景用薄水彩叠洗远景，透出纸白。前景和关键道具用按形状裁剪的蜡笔排线，主色铺足，再用另一角度的淡色或深色补一层。袖子和道具保留清楚的色块和纸白，纹理强度因材质而异。雨后或犹豫仍保留有来源的纸白与暖光。水彩晕染过渡可以从画面已有的湿痕或倒影生长，位置对齐后换到下一镜。';
-const pixelContract = '\n像素画在约 320×180 或对应比例的小画布上构形，整数网格绘制，关闭平滑后放大。按原样片将主要物体用连成片的像素色阶塑形，边缘可用选择性一像素深色描边。先画对人物与物件的外轮廓和接触边，再加局部织纹、木纹或光线抖动。夜景也给主体足够的亮面与暖冷反差。重要轮廓附近不要铺匀质网格。';
 
 function excerpt(code, first, last) {
   const start = code.indexOf(first);
@@ -74,6 +74,7 @@ export async function reviewArtwork(project, sheets, revision) {
     (await reviewGuide) + await creativeSkill(project, 'taste') + sceneCraft + brightSceneDirection + `
 先对照原版画风的显色、笔触或版片质感、光的层次、动作与转场语法。看新画面是否把所选风格落实在主体与布景上。核对 story 的主角或核心物件、地点、转折和结果以及动作是否重复。用创作的题材来表达歌词，允许构图和人物与原版不同。
 再对照歌词分镜的含义与光色方案，逐镜检查画面哪里让人读到该情绪，哪里偏离。用户在 revision 里明确改动的内容以这次修改为准。指出无叙事理由的脏灰、整屏压暗、偏色、突然跳色和材质中断。允许题材和画风本来需要的暗调、限色、留白和剪影。跨帧还要核对袖口、手腕、接触点、角色遮挡和上镜的道具颜色有没有接住下一镜。
+像素人物先查看发根是否连着头，颈部是否接到领口，袖口是否跟着肩和手的动作。轮廓能从亮背景或冷色暗处读出。
 先报可见的人体问题：对照头、前臂和手的比例；沿肩、肘、腕、掌检查弯曲、袖口轴向与关节接缝；检查掌背朝向、拇指位置和握持对象。允许原版采用简化手形，别把合拢的手指误报成缺指。依连续样帧核对目标、落点和停顿是否能读出来，关节突然折返、手中道具换位或越过接触面时指出具体两帧。
 有人物走路时，对照相邻画格的地面标记，核对朝向、支撑脚和肩胯的重心。出现腿反复交叠成一条、鞋底离地前就平移、上身按每一步大幅下沉或短镜头强行走很长的路径时，指出可见帧位。若需换机位，先保证动作方向和落脚位置接上。
 逐镜遮住字幕看缩略图。焦点轮廓被纹理淹没、该认出的道具像散线、主体与背景明度融在一起、看不出动作前后状态时，归为 readability，优先返修。对照 visual 检查相邻镜是否只换了裁切而没有给新信息。夜景可保留暗处，但指出可辨认的暖光或轮廓在哪里。
@@ -100,15 +101,14 @@ export async function createArtwork(project, directory, revision) {
   const example = await read(reference.example);
   const story = selectedStory(project.storyDirection);
   const useFigures = figureStyles.has(project.styleId) && Boolean(story?.cast.length);
-  const usePixelCast = project.styleId === 'pixel' && Boolean(story?.cast.length) &&
-    (!revision?.source || project.scenes.some(scene => scene.visual?.onScreen?.length) || /\bPixelCast\b/.test(revision.source));
+  const usePixelCast = project.styleId === 'pixel' && Boolean(story?.cast.length);
   const previewContract = project.audio
     ? '\n本次交付供用户审看的原声动画预览。镜头切换跟随歌词开唱时间，细小动作可落在输入的拍点；没有拍点时按歌词时间表现。每镜至少有一个能读懂的具体动作，并让其中后段构图适合用作画格。'
     : '\n本次只交供用户审看的原生画格，未提供实测拍点。让每个画面在对应镜头约三分之二时停留在最清晰的关键动作和构图。';
   const contract = studioContract + '\n新制作的项目由宿主绘制歌词字幕。请仅把歌词意象转换为角色动作和画面，不在 draw() 中直接把歌词写在画面上。' +
     (story ? '\n按 work.story 里的场景、人物数量、贯穿意象和行动结果绘制。人物没出场的镜头可用物件、动作余波和环境交代情绪。不要引入故事里没有的对手或对坐场景。' : '') +
     (project.previewOnly ? previewContract : '') +
-    ({ukiyoe: '\n' + printContract, collage: collageContract, crayon: crayonContract, pixel: pixelContract}[project.styleId] || '') +
+    ({ukiyoe: '\n' + printContract, collage: collageContract, crayon: crayonContract, pixel: pixelStageContract}[project.styleId] || '') +
     sceneCraft + brightSceneDirection;
   const version = revision?.source;
   const result = await direct({
@@ -136,6 +136,9 @@ export async function createArtwork(project, directory, revision) {
   }
   if (usePixelCast && !/\bPixelCast\s*\.\s*draw\s*\(/.test(source)) {
     throw new SyntaxError('像素人物镜头必须调用 PixelCast.draw');
+  }
+  if (project.styleId === 'pixel' && !/\bPixelStage\s*\.\s*(?:ramp|light|reflection)\s*\(/.test(source)) {
+    throw new SyntaxError('像素镜头需要用 PixelStage 绘制分层光色');
   }
   try {
     new Script(source, {filename: 'mv/scene.js'});
