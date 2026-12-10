@@ -129,6 +129,29 @@ test('the hand travels toward a low target while both soles stay planted', () =>
   assert.equal(PixelCast.measure('bob', {...options, action:'release', carrying:true, u:1}).attached, false);
 });
 
+test('the pixel walk keeps the head level and alternates low steps', () => {
+  const canvas = createCanvas(180, 110);
+  const g = canvas.getContext('2d');
+  const feetLifted = new Set();
+  const headRows = new Set();
+  for (let frame = 0; frame <= 90; frame++) {
+    g.clearRect(0, 0, 180, 110);
+    const {feet} = PixelCast.draw(g, 'bob', {
+      action: 'walk', view: 'profile', x: 42, toX: 137, y: 90, u: frame / 90,
+    });
+    feet.forEach(({planted, point}, index) => {
+      if (!planted) feetLifted.add(index);
+      assert.ok(point[1] >= 87 && point[1] <= 90.5, 'shoe stays close to the ground');
+    });
+    const pixels = g.getImageData(0, 0, 180, 90).data;
+    const first = pixels.findIndex((alpha, index) => index % 4 === 3 && alpha > 0);
+    assert.ok(first > 0);
+    headRows.add(Math.floor(first / (180 * 4)));
+  }
+  assert.deepEqual([...feetLifted].sort(), [0, 1]);
+  assert.equal(headRows.size, 1);
+});
+
 test('the preview verifier accepts horizontal facing and rejects whole-actor tilt', () => {
   const g = createCanvas(180, 110).getContext('2d');
   window.FigureMotion.beginFrame();

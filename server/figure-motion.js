@@ -69,7 +69,7 @@ export function figureMotionRuntime() {
 
   // Feet use world anchors. The pelvis moves independently between them.
   function groundedWalk(distance, rise, u, stance, stride, lift) {
-    if (!distance) return {advance: 0, height: 0, feet: stance.map(x => ({x, y: 0, lift: 0})), swing: 0, weight: 0};
+    if (!distance) return {advance: 0, height: 0, feet: stance.map(x => ({x, y: 0, lift: 0})), swing: 0};
     const steps = Math.max(2, Math.ceil(distance / stride));
     const progress = travel(clamp(u)), phase = steps * progress, step = distance / steps;
     const motion = ease(phase / .7) * ease((steps - phase) / .7);
@@ -86,7 +86,7 @@ export function figureMotionRuntime() {
       return {x: mix(from, to, move) - advance,
         y: mix(heightAt(from), heightAt(to), move) - up - height, lift: up};
     });
-    return {advance, height, feet, swing: Math.cos(Math.PI * phase) * motion, weight: Math.sin(Math.PI * phase) * motion};
+    return {advance, height, feet, swing: Math.cos(Math.PI * phase) * motion};
   }
 
   let checking = false;
