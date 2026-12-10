@@ -1,66 +1,146 @@
 # Framebeat Studio
 
-把中文歌词的情绪转成镜头，再用同一条时间轴核对歌词、画格和原声。选一段音频和歌词，Agent 解读含义并设计动作、光色与分镜，最后由 music-mv 用代码逐帧渲染。
+### 让歌词成为镜头，让音乐拥有画面。
 
-[在线工作台](https://dgu8891.lol/) · [在线 MV 样片](https://dgu8891.lol/?demo=1)
+Framebeat Studio 是一个基于 AI Agent 的中文歌词分镜与音乐影像创作工作台。通过分析歌词的语义、情绪和叙事关系，将音乐转化为具有视觉风格、角色动作和镜头语言的动态影像。
 
-## 一分钟体验
+[在线工作台](https://dgu8891.lol/) · [MV 成片展示](https://dgu8891.lol/?demo=1) · [GitHub](https://github.com/Roisa1111/framebeat-studio) · [探索记录](./PROCESS.md)
 
-本地安装只需 Node.js 22.13 或更新版本。
+> 2026 NCUAIX · AI Native 团队开放探索作品
 
-```sh
+## 01. 项目背景
+
+音乐能够传递情绪，而影像能够让这种情绪变得更加具体。传统 MV 制作涉及分镜、动画、剪辑等多个环节，对于普通创作者而言具有较高的学习门槛。
+
+本项目希望探索：**AI 能否真正理解中文歌词，并将其中的情绪、故事与意境转化为连贯的音乐影像？**
+
+通过结合 AI Agent 与程序化动画渲染，Framebeat Studio 尝试降低从音乐构思到动态影像输出的门槛。
+
+## 02. 一分钟体验
+
+无需安装，打开 [在线工作台](https://dgu8891.lol/) 即可体验。
+
+1. 打开 [MV 成片展示](https://dgu8891.lol/?demo=1)，观看《天龙八部之宿敌》音乐影像。
+2. 体验《渡口灯市》歌词分镜案例，播放 8 秒样片，对照歌词与画面。
+3. 查看歌词分镜、情绪分析与镜头方案，了解文字如何转化为动态影像。
+
+已有演示素材无需等待 AI 重新生成。
+
+## 03. 核心功能
+
+| 模块 | 功能 |
+|---|---|
+| 音乐素材 | 上传、搜索、试听与片段选择 |
+| 歌词处理 | 歌词识别、编辑、校对及 SRT 导入 |
+| AI 歌词理解 | 分析语义、情绪和叙事关系 |
+| 智能分镜 | 设计场景、构图、动作与镜头 |
+| 视觉风格 | 浮世绘、蜡笔绘本、纸艺拼贴、像素艺术等 |
+| AI 导演 | 优化镜头、角色动作与画面衔接 |
+| 画面审查 | 检查实际渲染画格并尝试返修 |
+| 预览与导出 | 查看时间轴，输出视频、音频与字幕 |
+
+## 04. 创作流程
+
+```mermaid
+flowchart TD
+    A[导入音乐与歌词] --> B[歌词与时间轴处理]
+    B --> C[AI 歌词理解与情绪分析]
+    C --> D[故事构思与分镜设计]
+    D --> E[用户确认方案]
+    E --> F[Agent 优化镜头与动作]
+    F --> G[Canvas 场景生成]
+    G --> H[画面渲染与审查]
+    H --> I{画面是否满意}
+    I -->|否| F
+    I -->|是| J[视频预览与导出]
+```
+
+## 05. 项目设计特点
+
+- **歌词驱动创作：** 将歌词的情绪与叙事关系应用于色彩、动作和场景设计。
+- **程序化动画：** Agent 参与编写 Canvas 场景代码，再进行逐帧渲染，使动画可修改、可预览和可重复生成。
+- **画面反馈机制：** 通过实际渲染画格检查构图、动作与画面衔接，并针对问题尝试返修。
+- **人机协同：** 用户选择音乐片段、画风和叙事方向，并确认分镜方案。
+
+## 06. 技术架构
+
+| 方向 | 技术 |
+|---|---|
+| 前端 | React、Vite |
+| 后端 | Node.js、Express |
+| AI 辅助开发 | Codex |
+| Agent 创作 | Skills、歌词分析、分镜规划与画面审查 |
+| 动画生成 | Canvas、music-mv |
+| 视频处理 | Python、FFmpeg |
+| 歌词识别 | MLX Whisper（Apple Silicon Mac） |
+| 本地数据 | SQLite |
+| 容器配置 | Docker |
+
+```text
+framebeat-studio/
+├── client/          # 前端工作台
+├── server/          # 后端服务
+├── shared/          # 公共模块
+├── skills/          # AI 创作技能
+├── vendor/          # 第三方工具
+├── video/           # 视频相关资源
+├── public/          # 静态资源
+├── docs/evidence/   # 探索与验证材料
+├── test/            # 测试
+├── Dockerfile       # 容器配置
+├── README.md
+└── PROCESS.md
+```
+
+## 07. 本地运行
+
+基础环境需要 Node.js 22.13 或更新版本。
+
+```bash
+git clone https://github.com/Roisa1111/framebeat-studio.git
+cd framebeat-studio
 npm ci
 npm start
 ```
 
-《天龙八部之宿敌》完整版保存在[在线样片页](https://dgu8891.lol/?demo=1)。仓库随附可离线播放的《渡口灯市》演示素材。
+启动后，根据终端提示访问工作台，可体验仓库自带的《渡口灯市》演示素材。
 
-1. 打开 [《渡口灯市》歌词分镜演示](http://127.0.0.1:4317/?demo=ferry)。
-2. 先播放 8 秒样片，再点右侧两句歌词，比较近处船灯与远处灯市怎样接起来。
-3. 可直接下载成片、音频和字幕。样片随仓库提供，启动本地页面即可播放。
+完整视频生成环境还需要 Python 3.9 或更新版本以及 Chrome、Edge 或 Chromium。
 
-[演示成片](public/demo/ferry.mp4) · [音频](public/demo/ferry.wav) · [SRT 时间轴](public/demo/ferry.srt) · [探索与返工记录](PROCESS.md)
-
-《渡口灯市》采用配乐和手工标注的 SRT，用来展示分镜、画面与时间轴。配乐包含以下 CC0 音源的片段及重新编排。示范使用 [Win-Hao/music-mv](https://github.com/Win-Hao/music-mv) 的浮世绘画法。
-
-- [古筝单音 · nanliu_music](https://freesound.org/people/nanliu_music/sounds/847157/)
-- [水岸环境音 · SoundsLikeYukon](https://freesound.org/people/SoundsLikeYukon/sounds/758708/)
-- [长笛 · Versilian Studios VSCO 2 CE](https://versilian-studios.com/vsco-community/)
-
-## 使用自己的歌曲
-
-完整生成环境使用 Python 3.9 或更新版本，以及 Chrome、Edge 或 Chromium。
-
-```sh
+```bash
 python3 -m venv .mv-venv
 .mv-venv/bin/python -m pip install -r vendor/music-mv/requirements.txt
 npm start
 ```
 
-在[创作台](http://127.0.0.1:4317/?new=1)上传音频，选歌词范围或导入 SRT，点击「根据歌词描绘画面」。可在确认画面后预览、修改和导出。模型生成需要等待，样片可即时播放。
+上述虚拟环境命令适用于 macOS/Linux。模型服务配置请参考 `.env.example`。
 
-## 音源和渲染
+## 08. AI Native 探索
 
-上传网易云音乐 NCM 或兼容的 QQ 音乐 MFLAC、MGG、QMC 时，工作台会自动尝试解码。需要平台单独提供曲目密钥的新版文件，请改用可直接播放的同版本音频。在「素材 → 我的音频」可以把完整音频转为 320 kbps MP3 并下载。
+本项目也是一次对 AI Agent、音乐叙事、动画制作和程序化影像生成的跨领域探索。重点关注歌词情绪如何转化为配色、角色动作如何变得自然、如何利用真实画格发现问题，以及如何将调整方法迁移到新的歌曲和画风中。
 
-「在线搜索」默认查询[音乐库](https://yinyueku.cn/)。在结果上点「使用」，可将能获取的音频加为当前选曲，试听、选段并制作预览。在线音源及试作视频在 24 小时内到期，可通过「本地上传」使用自有音频制作长期项目。「其他目录」提供可直接导入的 Wikimedia Commons 录音，导出后可下载署名文件。
+真实的 AI 工具使用、提示词、人工反馈和返修对比，详见 [PROCESS.md](./PROCESS.md)。
 
-「导演」默认按起始歌词和结束歌词选择画面范围，也可切换到「片段范围」，按分:秒输入起止点或使用整首。可在导演面板逐行粘贴歌词或导入 UTF-8 SRT。粘贴歌词时，字幕按所选片段均分时间。SRT 保留原时间轴。项目、上传和导出保存在本地忽略目录 `.mv-jobs/`。
+## 09. 当前进展与后续方向
 
-## 自动识别歌词
+项目已提供在线工作台、音乐影像样片、歌词分镜及视频生成流程。复杂人物动作、跨镜头一致性、歌词自动对齐和生成效率仍有优化空间。
 
-在 Apple Silicon Mac 上，可使用本地 MLX Whisper 识别人声。
+后续方向包括改善动作表现、优化节奏与镜头配合、缩短生成时间，并验证更多音乐类型和视觉风格。
 
-上传后并行查找参考歌词与在本机识别人声。华语歌曲用简繁歌名和歌手查询 LRCLIB，按歌手和时长核对版本。查询只发送歌曲名称和歌手。参考时间可用本机识别校准，无法校准时显示为参考时间。字幕和歌词编辑区统一为简体中文。
+## 10. 致谢与素材说明
 
-在「导演 → 歌词校对库」可导入自有或已获授权的 UTF-8 歌词资料。JSON 接受数组或带 `songs` 数组的对象，JSONL 每行一首；每首提供 `title`、`artist`、`lyrics`（换行字符串或数组），可提供秒为单位的 `duration` 区分版本。LRC 可使用 `[ti:歌名]`、`[ar:歌手]`，或命名为「歌手 - 歌名.lrc」。资料保存在本地 SQLite，简繁可匹配，校对只采用能与实际听写对齐的歌词。字幕保留音频识别时间，已校对的句子会标出来。需要直接采用文件里的时间轴时，可导入 SRT。
+感谢 [music-mv](https://github.com/Win-Hao/music-mv) 及 React、Vite、FFmpeg、MLX Whisper 等工具与项目。开发过程中使用 Codex 辅助探索与实现。
 
-点击「根据歌词描绘画面」会直接用选中的歌词生成预览。Agent 会解析歌词、优化镜头，并用 music-mv 渲染画格。无需上传音频时，采用 SRT 的时间或用 12 秒预览均分歌词。有音频的预览确认后可继续生成 MV。
+《渡口灯市》采用手工标注 SRT 和重新编排的 CC0 配乐片段，音源包括：
 
-点击工作台顶部的「歌词分镜」可直达导演面板。Agent 通读歌词并结合所选画风的原版六格样片规划画面。「歌词画面方案」显示歌词含义、情绪转折、配色和具体动作。确认并生成后，可在「歌词画格」逐段查看真实画面。
+- [nanliu_music — 古筝单音](https://freesound.org/)
+- [SoundsLikeYukon — 水岸环境音](https://freesound.org/)
+- [Versilian Studios VSCO 2 CE — 长笛](https://versilian-studios.com/)
 
-歌词分镜完成后，Agent 会读取随项目打包的 [huashu-art-motion 导演资料](vendor/huashu-art-motion/SKILL.md)，再给出构图、运镜和角色动作优化稿。有歌词画格的项目也可在「导演」里优化现有分镜。工作台会保存独立的待确认稿，供用户和原分镜对照后确认生成 MV。
+音乐、歌词和其他素材的使用应遵循相应授权要求。已有样片与生成能力的验证记录见 PROCESS.md。
 
-Agent 会对照官方画法与每镜开场、中段和切镜前的真实画格，检查材质、情绪配色、人物动作和衔接。发现具体问题时会尝试返修并复查。「制作记录」可查看原版示范、使用的 Skill 和样帧审查结果。
+---
 
-新项目使用 [Win-Hao/music-mv](https://github.com/Win-Hao/music-mv) 原生流程。服务读取完整 SKILL.md、对应画风的上游示例和制作参考，由模型编写此项目的 Canvas 场景。浏览器使用隔离画布预览同一份代码，草图与 MP4 则由上游逐帧渲染工具输出。浮世绘直接调用上游示例的和纸、木纹、色版和刻线函数。可用画幅为 16:9、9:16 和 4:3。
+**Framebeat Studio · From Lyrics to Frames.**
+
+从歌词到画面，从音乐到故事。
