@@ -7,7 +7,7 @@ import ffmpeg from '@ffmpeg-installer/ffmpeg';
 import ffprobe from '@ffprobe-installer/ffprobe';
 import {createCanvas, loadImage} from '@napi-rs/canvas';
 import {direct, model, recordResponse} from './agent.js';
-import {createArtwork, loadArtwork, reviewArtwork} from './skill-director.js';
+import {createArtwork, loadArtwork, recoverArtworkCast, reviewArtwork} from './skill-director.js';
 import {musicMvStyle} from './music-mv-style.js';
 import {expiringFileName, mediaExpiry} from './online-media.js';
 import {nativePage} from './native-scene-page.js';
@@ -38,9 +38,9 @@ const illustrated = new Set(directions.map(item => item.id));
 export function skillExportKey(project) {
   const key = expiringFileName(project.id + '-' + project.version, mediaExpiry(project.audio));
   if (!project.native) return key + (illustrated.has(project.styleId) ? '-r3' : '');
-  if (project.styleId === 'pixel') return key + '-native-pixel3';
+  if (project.styleId === 'pixel') return key + '-native-pixel4';
   const hasFigures = figureStyles.has(project.styleId) && selectedStory(project.storyDirection)?.cast.length;
-  return key + (hasFigures ? '-native-figures2' : '-native');
+  return key + (hasFigures ? '-native-figures3' : '-native');
 }
 
 const schema = {
@@ -470,8 +470,8 @@ async function drawArtwork(project, dir, env, stage, revision) {
         const revised = await verifyArtwork(project, dir, candidate, env, true, true);
         stage('review', 'Agent 正在复查返修样帧…');
         const reviewed = await reviewArtwork(project, revised.sheets, revision?.instruction);
-        const clearIssues = report => (report.issues || []).filter(issue => ['readability', 'character'].includes(issue.category)).length;
-        const figureIssues = report => (report.issues || []).filter(issue => issue.category === 'anatomy' || issue.category === 'motion').length;
+        const clearIssues = report => (report.issues || []).filter(issue => ['readability', 'character', 'separation'].includes(issue.category)).length;
+        const figureIssues = report => (report.issues || []).filter(issue => ['anatomy', 'motion', 'separation'].includes(issue.category)).length;
         const score = (report, lift) => (report.issues || []).length + clearIssues(report) * 4 + figureIssues(report) * 2 +
           lift.reduce((sum, value) => sum + value * 16, 0);
         if (reviewed.status !== 'unavailable' && clearIssues(reviewed) <= clearIssues(quality) &&
@@ -485,6 +485,9 @@ async function drawArtwork(project, dir, env, stage, revision) {
       console.error('music-mv visual revision:', error.message);
     }
   }
+  const separation = quality.issues?.find(issue => issue.category === 'separation' &&
+    (revision?.shot === undefined || issue.shot === revision.shot));
+  if (separation) throw Error('第 ' + separation.shot + ' 镜返修后仍有角色部件分离。' + separation.problem);
   await applySceneLighting(project, dir, art, env, proof.tones, revision?.shot, stage);
   project.generation.quality = quality;
   project.generation.styleGuide = art.reference;
@@ -610,7 +613,7 @@ export async function buildLyricPreview(project, asset, srt, stage = () => {}, r
   }
 }
 
-export async function reviseSkillScene(p, asset, instruction, index, stage = () => {}, all = false) {
+export async function reviseSkillScene(p, asset, instruction, index, stage = () => {}, all = false, repairMotion = false) {
   const dir = path.join(root, p.id);
   p.generation ??= {source:'agent', skill:'Win-Hao/music-mv', calls:[]};
   if (p.native) {
@@ -621,7 +624,13 @@ export async function reviseSkillScene(p, asset, instruction, index, stage = () 
       const file = skillSketch(p,index);
       if (file && existsSync(file)) images.push('data:image/png;base64,' + (await fs.readFile(file)).toString('base64'));
     }
-    const target = all ? '在整段动画实施修改。' : '只修改第 ' + (index + 1) + ' 镜头。';
+    if (repairMotion) {
+      stage('prepare', '正在识别整段人物和原来的出场镜头…');
+      await recoverArtworkCast(p, source, images);
+    }
+    const target = repairMotion
+      ? '只修复整段人物表演。保留布景、人物数量、可辨认造型、音轨、歌词和切镜点。把旧脚本中逐层自由绘制的人物改成受控角色。发根、头、颈、领口连续。俯身用脚底固定、屈膝、髋和肩局部位移。绘画时让眼神先到，肘腕再伸，留下接触和收势。原来的道具需对齐工具返回的手掌坐标。'
+      : all ? '在整段动画实施修改。' : '只修改第 ' + (index + 1) + ' 镜头。';
     await drawArtwork(p,dir,await processEnv(),stage,{source,images,instruction:target + instruction, shot:all ? undefined : index + 1});
   } else {
     stage('animation','Agent 正在修改所选镜头…');

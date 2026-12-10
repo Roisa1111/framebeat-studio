@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createCanvas} from '@napi-rs/canvas';
 import {pixelCastRuntime} from '../server/pixel-cast.js';
+import {figureMotionRuntime} from '../server/figure-motion.js';
 import {pixelStageRuntime} from '../server/pixel-stage.js';
 
 const cast = ['bob', 'waves', 'cap', 'swept', 'long'].map((look, i) => ({
@@ -9,6 +10,7 @@ const cast = ['bob', 'waves', 'cap', 'swept', 'long'].map((look, i) => ({
 }));
 globalThis.document = {createElement: () => createCanvas(1, 1)};
 globalThis.window = {};
+figureMotionRuntime();
 pixelCastRuntime(cast);
 pixelStageRuntime();
 const {PixelCast, PixelStage} = window;
@@ -40,7 +42,7 @@ test('the sprite stays joined through every view, hairstyle and action', () => {
   const canvas = createCanvas(180, 110);
   const g = canvas.getContext('2d');
   for (const {id} of cast) for (const view of ['front', 'three-quarter', 'profile']) {
-    for (const facing of [-1, 1]) for (const action of ['idle', 'look', 'walk', 'wave', 'reach', 'crouch']) {
+    for (const facing of [-1, 1]) for (const action of ['idle', 'look', 'walk', 'wave', 'reach', 'crouch', 'pickup', 'hold', 'release', 'turn']) {
       for (let frame = 0; frame <= 24; frame++) {
         const u = frame / 24;
         const options = {x: 89, y: 90, scale: .63, facing, view, action, expression: 'smile', grip: action === 'crouch', u, toX: 89 + 34 * facing};
@@ -86,4 +88,52 @@ test('pixel lighting uses hard color steps and reproduces the same frame', () =>
   assert.deepEqual(first, frame());
   assert.deepEqual([...g.getImageData(49, 41, 1, 1).data], [248, 212, 128, 255]);
   assert.equal(new Set(Array.from({length: first.length / 4}, (_, i) => first.slice(i * 4, i * 4 + 4).join(','))).size, 6);
+});
+
+test('a planted foot keeps its ground position on a sloped walk', () => {
+  const track = window.FigureMotion.groundedWalk;
+  const distance = 58, rise = -9;
+  let previous;
+  let stanceFrames = 0, liftedFrames = 0;
+  for (let frame = 0; frame <= 120; frame++) {
+    const walk = track(distance, rise, frame / 120, [-4, 4], 7, 3.7);
+    assert.ok(walk.feet.some(foot => foot.lift === 0), 'one foot carries the weight');
+    walk.feet.forEach((foot, i) => {
+      if (foot.lift > 0) liftedFrames++;
+      if (previous && !foot.lift && !previous.feet[i].lift) {
+        const before = previous.feet[i];
+        assert.ok(Math.abs(before.x + previous.advance - foot.x - walk.advance) < .001);
+        assert.ok(Math.abs(before.y + previous.height - foot.y - walk.height) < .001);
+        stanceFrames++;
+      }
+    });
+    previous = walk;
+  }
+  assert.ok(stanceFrames > 25 && liftedFrames > 25);
+});
+
+test('the hand travels toward a low target while both soles stay planted', () => {
+  const options = {action:'pickup', x:89, y:90, target:[114, 81], grip:false};
+  const start = PixelCast.measure('bob', {...options, u:0});
+  const contact = PixelCast.measure('bob', {...options, u:.58});
+  const end = PixelCast.measure('bob', {...options, u:1});
+  assert.deepEqual(start.feet, contact.feet);
+  assert.deepEqual(contact.feet, end.feet);
+  assert.equal(start.attached, false);
+  assert.equal(contact.attached, true);
+  assert.ok(Math.hypot(contact.hand.x - 114, contact.hand.y - 81) <= 3);
+  assert.ok(end.hand.y < contact.hand.y - 5);
+
+  const far = PixelCast.measure('bob', {...options, target:[169, 81], u:.58});
+  assert.equal(far.attached, false);
+  assert.equal(PixelCast.measure('bob', {...options, action:'release', carrying:true, u:1}).attached, false);
+});
+
+test('the preview verifier accepts horizontal facing and rejects whole-actor tilt', () => {
+  const g = createCanvas(180, 110).getContext('2d');
+  window.FigureMotion.beginFrame();
+  g.scale(-1, 1);
+  assert.doesNotThrow(() => PixelCast.draw(g, 'bob', {x:-90, y:90}));
+  g.rotate(.22);
+  assert.throws(() => PixelCast.draw(g, 'bob', {x:-90, y:90}), /整体旋转或倾斜/);
 });

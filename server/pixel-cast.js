@@ -1,6 +1,6 @@
 export const pixelCastContract = `
-像素人物由 PixelCast.draw(g,id,{x,y,scale,facing,view,expression,action,u,toX}) 绘制。id 是 STORY.cast 的 lead 或 partner，g 是 320×180 左右的像素画布，x,y 是脚底在场景里的位置，scale=1 时身高约 75 格，facing 用 1 向右、-1 向左。view 可选 front、three-quarter、profile。圆脸、短鼻和带高光的侧视眼交代走路方向，需要读清表情时可切到同一角色的三分之四近景。expression 可选 calm、smile、worry、listen。action 可选 idle、walk、look、wave、reach、crouch，u 为 0–1。walk 从 x 走到 toX，x 和 toX 在整段动作中保持固定。crouch 保持脚底在指定 y，上身下沉、手前探，适合俯看低处物件。不用旋转整张精灵代替俯身动作。拿道具时传 grip:true，袖口与手仍共用一个腕点。
-有 shot.visual.onScreen 的镜头实际画出其中的人。人物近景也用同一套精灵，可把脚放到画面下沿以外，保留必要的肩、领口和发根。每个角色在一个绘制步骤里合成，不独立移动头发、脸、肢体或衣服。PixelCast.measure(id,opts).hand 和 PixelCast.draw(g,id,opts).hand 返回同一接触点。可用 const [hx,hy]=point，也可用 point.x、point.y，据此绘制接到手上的道具。动作靠姿势、视线、停顿和道具接触交代。不要在人物上叠画自行制作的手或脸。画面整体要限色时先加入 PixelCast.palette()。
+像素人物由 PixelCast.draw(g,id,{x,y,scale,facing,view,expression,action,u,toX}) 绘制。id 是 STORY.cast 的 lead 或 partner，g 是 320×180 左右的像素画布，x,y 是脚底在场景里的位置，scale=1 时身高约 75 格，facing 用 1 向右、-1 向左。view 可选 front、three-quarter、profile。圆脸、短鼻和带高光的侧视眼交代走路方向，需要读清表情时可切到同一角色的三分之四近景。expression 可选 calm、smile、worry、listen。action 可选 idle、walk、look、wave、turn、crouch、reach、pickup、hold、release，u 为动作线性进度 0–1。walk 始终传固定起点 x,y 与终点 toX,toY，内部计算抬脚、落脚及胯肩换重。crouch 固定鞋底，用髋、肩、头和手的相对变化来俯身。禁止用 canvas.rotate 或矩阵斜切转动整个人物。reach/pickup/hold/release 可传原始画布坐标 target:[x,y]，先接触再拿起道具；拿着走传 carrying:true。
+有 shot.visual.onScreen 的镜头实际画出其中的人。人物近景也用同一套精灵，可把脚放到画面下沿以外，保留必要的肩、领口和发根。每个角色在一个绘制步骤里合成，不独立移动头发、脸、肢体或衣服。PixelCast.measure(id,opts).hand 和 PixelCast.draw(g,id,opts).hand 返回同一接触点。可用 const [hx,hy]=point，也可用 point.x、point.y。用 attached 决定道具何时随手走，feet[].planted/point 检查落脚点。明确安排动作开始、接触、停顿和收尾。动作靠姿势、视线、停顿和道具接触交代。不要在人物上叠画自行制作的手或脸。画面整体要限色时先加入 PixelCast.palette()。
 `;
 
 // Hair, face, collar and hands share one integer-grid surface and one final transform.
@@ -9,7 +9,7 @@ export function pixelCastRuntime(cast) {
   const marks = new Map();
   let auditing = false;
   const layer = document.createElement('canvas');
-  layer.width = 52;
+  layer.width = 56;
   layer.height = 47;
   const p = layer.getContext('2d', {willReadFrequently: true});
   const feetY = 43;
@@ -62,66 +62,99 @@ export function pixelCastRuntime(cast) {
     }
   }
 
-  function footStep(index, progress, steps, length) {
-    const turn = progress * (steps + 1);
-    const last = Math.min(steps, Math.floor(turn));
-    const swing = last % 2 === index;
-    const previous = swing ? last - 2 : last - 1;
-    const anchor = step => step < 0 ? 0 : Math.min(steps, step + 1) * length;
-    const q = swing ? Math.max(0, Math.min(1, turn - last)) : 0;
-    const ease = q * q * (3 - 2 * q);
-    return [anchor(previous) + (swing ? (anchor(last) - anchor(previous)) * ease : 0),
-      Math.round(2 * Math.sin(Math.PI * q))];
-  }
+  const {groundedWalk, ease, chain, actor: auditActor} = window.FigureMotion;
+  const blend = (a, b, t) => a + (b - a) * t;
+  const between = (a, b, t) => [blend(a[0], b[0], t), blend(a[1], b[1], t)];
 
   function pose(id, {x = 0, y = 0, scale = 1, facing = 1, view = 'three-quarter', expression = 'calm',
-    action = 'idle', u = 0, toX = x, grip = false} = {}) {
+    action = 'idle', u = 0, toX = x, toY = y, grip = false, target, carrying = false} = {}) {
     const actor = people.get(id);
     if (!actor) throw Error('像素角色未定义 ' + id);
     const t = Math.max(0, Math.min(1, u));
     const units = Math.max(.16, scale * 1.86);
     const distance = action === 'walk' ? toX - x : 0;
-    const dir = distance ? Math.sign(distance) : facing < 0 || facing === 'left' ? -1 : 1;
-    const travel = Math.abs(distance) / units;
-    const steps = Math.max(1, Math.ceil(travel / 8));
-    const advance = distance ? travel * t : 0;
-    const legs = [0, 1].map(index => {
-      const [foot, lift] = distance ? footStep(index, t, steps, travel / steps) : [0, 0];
-      return {offset: Math.round(foot - advance), lift};
-    });
-    const cue = Math.sin(Math.PI * t), pulse = Math.sin(Math.PI * 4 * t);
-    const crouch = action === 'crouch' ? Math.round(4 * cue) : 0;
-    const lean = Math.round(crouch / 2);
-    const bob = crouch - Number(legs.some(leg => leg.lift));
-    const forward = action === 'reach' || crouch ? Math.round(7 * cue) : action === 'wave' ? Math.round((3 + pulse * 2) * cue) :
-      distance ? -Math.round(legs[1].offset * .38) : 0;
-    const raise = action === 'wave' ? Math.round(12 * cue) : action === 'reach' ? Math.round(5 * cue) : 0;
-    const hand = [35 + forward + lean, 36 + bob - raise];
-    const front = view === 'front', profile = view === 'profile';
+    const turning = action === 'turn' ? ease((t - .12) / .73) : 0;
+    const side = facing < 0 || facing === 'left' ? -1 : 1;
+    const dir = distance ? Math.sign(distance) : turning > .5 ? -side : side;
+    const front = view === 'front' || action === 'turn' && turning > .25 && turning < .75;
+    const profile = view === 'profile' && !front;
+    const walk = groundedWalk(Math.abs(distance) / units, (toY - y) / units, t, profile ? [-3, 3] : [-4, 4], 7, 3.7);
     const width = Math.max(1, Math.round(layer.width * units)), height = Math.max(1, Math.round(layer.height * units));
-    const left = Math.round(x + distance * t - width / 2), top = Math.round(y - feetY * height / layer.height);
-    const at = (px, py) => [left + (dir > 0 ? px : layer.width - px) * width / layer.width, top + py * height / layer.height];
-    return {actor, t, action, expression, legs, bob, lean, crouch, front, profile, hand, grip, dir, width, height, left, top, at};
+    const ux = width / layer.width, uy = height / layer.height;
+    const left = Math.round(x + dir * walk.advance * units - 26 * ux);
+    const top = Math.round(y + walk.height * units - feetY * uy);
+    const at = (px, py) => [left + (dir > 0 ? px : layer.width - px) * ux, top + py * uy];
+    const local = ([px, py]) => [dir > 0 ? (px - left) / ux : layer.width - (px - left) / ux, (py - top) / uy];
+
+    const pointed = Array.isArray(target) && target.length === 2 && target.every(Number.isFinite);
+    const point = pointed ? local(target) : [43, 34];
+    const cue = Math.sin(Math.PI * t);
+    const approach = ease((t - .10) / .43), depart = ease((t - .72) / .28);
+    const reaching = ['reach', 'pickup', 'hold', 'release'].includes(action);
+    const low = action === 'pickup' || reaching && pointed && point[1] > 35;
+    const effort = action === 'crouch' || low ? (action === 'hold' ? 1 : approach * (1 - depart)) : 0;
+    const lean = Math.round(walk.weight - effort * 2);
+    const shoulderX = Math.round(effort * (low ? 6 : 4) + (distance ? 1 : 0));
+    const shoulderY = Math.round(effort * 2);
+    const headX = shoulderX + Math.round(effort * 2);
+    const headY = shoulderY + Math.round(effort * 2);
+    const feet = walk.feet.map(({x, y, lift}) => ({
+      x: 26 + Math.round(x),
+      y: feetY + Math.round(y),
+      lift,
+    }));
+    const hip = 31;
+    const bob = Math.round(Math.max(effort * 4 - Math.abs(walk.weight), ...feet.map((foot, i) => {
+      const dx = foot.x - (26 + lean + (i ? 3 : -3));
+      return foot.y - 3 - hip - Math.sqrt(Math.max(0, 10.5 ** 2 - dx ** 2));
+    })));
+    const baseArm = [32 + shoulderX + lean, 27 + shoulderY + bob];
+    const free = [35 + lean - Math.round(3 * walk.swing), 36 + bob - Math.round(Math.abs(walk.swing))];
+    const carry = [37 + lean, 33 + shoulderY + bob];
+    let tip = carrying ? carry : free;
+    if (action === 'wave') tip = [37 + lean + 2 * Math.sin(t * 4 * Math.PI) * cue, 36 + bob - 12 * cue];
+    if (action === 'reach') tip = between(free, point, pointed ? approach * (1 - depart) : cue);
+    if (action === 'crouch') tip = between(free, pointed ? point : [43, 40], approach * (1 - depart));
+    if (action === 'pickup') tip = t < .53 ? between(free, point, approach) : between(point, carry, depart);
+    if (action === 'hold') tip = pointed ? point : carry;
+    if (action === 'release') tip = t < .53 ? between(carry, point, approach) : between(point, free, depart);
+    const nearArm = chain(baseArm, tip, 6.8, 7.1, 1);
+    const farArm = chain([19 + shoulderX + lean, 27 + shoulderY + bob],
+      [16 + lean + 2.5 * walk.swing, 34 + bob], 5.5, 5.1, -1);
+    const hand = nearArm.end.map(Math.round);
+    const contactArm = low ? [36, 33] : [32, 27];
+    const reachable = Math.hypot(point[0] - contactArm[0], point[1] - contactArm[1]) < 13.8;
+    const attached = action === 'pickup' ? reachable && t >= .53 :
+      action === 'release' ? !reachable || t < .53 : carrying || grip || action === 'hold';
+    return {actor, t, action, expression, feet, bob, lean, shoulderX, shoulderY, headX, headY,
+      nearArm, farArm, hand, attached, front, profile, dir, width, height, left, top, at};
   }
 
-  function handPoint({at, hand}) {
+  function attachments({at, hand, feet, attached}) {
     const point = at(hand[0] + .5, hand[1] + .5);
-    return {hand: Object.assign(point, {x: point[0], y: point[1]})};
+    return {hand: Object.assign(point, {x: point[0], y: point[1]}),
+      feet: feet.map(foot => ({point: at(foot.x, foot.y), planted: foot.lift < .04})), attached};
   }
 
   function measure(id, options) {
-    return handPoint(pose(id, options));
+    return attachments(pose(id, options));
   }
 
-  function arm(shoulder, wrist, outer, inner, cuff, skin, grip = false) {
-    const [x, y] = shoulder, [wx, wy] = wrist;
-    const elbow = [Math.round((x + wx) * .5 - 1), Math.round((y + wy) * .5 + 2)];
-    const ribbon = (r, color) => shape([[x - r, y - 1], [x + r, y - 2],
-      [elbow[0] + r, elbow[1] - 1], [wx + r, wy - 2], [wx + r, wy + 2],
-      [elbow[0] - r, elbow[1] + 2], [x - r, y + 2]], color);
-    ribbon(3, outer);
-    ribbon(2, inner);
-    box(wx - 2, wy - 3, 4, 4, cuff);
+  function ribbon({root, joint, end}, radii, color) {
+    const points = [root, joint, end];
+    function edge(i, side) {
+      const [x, y] = points[i], [a, b] = points[Math.max(0, i - 1)], [c, d] = points[Math.min(2, i + 1)];
+      const length = Math.hypot(c - a, d - b) || 1;
+      return [Math.round(x - (d - b) / length * radii[i] * side), Math.round(y + (c - a) / length * radii[i] * side)];
+    }
+    shape([...points.map((_, i) => edge(i, 1)), ...points.map((_, i) => edge(2 - i, -1))], color);
+  }
+
+  function arm(part, outer, inner, cuff, skin, grip = false) {
+    ribbon(part, [3.5, 3, 2.4], outer);
+    ribbon(part, [2.5, 2, 1.6], inner);
+    const [wx, wy] = part.end.map(Math.round);
+    box(wx - 2, wy - 2, 4, 3, cuff);
     shape([[wx - 2, wy - 1], [wx + 2, wy - 1], [wx + 3, wy + 1], [wx + 1, wy + 3], [wx - 2, wy + 2]], skin);
     if (grip) box(wx, wy + 2, 2, 1, cuff);
   }
@@ -174,25 +207,26 @@ export function pixelCastRuntime(cast) {
 
   function draw(g, id, options) {
     const s = pose(id, options);
-    const {actor, action, expression, front, profile, t, bob, lean, crouch, legs, hand, grip} = s;
+    const {actor, action, expression, front, profile, t, bob, lean, shoulderX, shoulderY,
+      headX, headY, feet, nearArm, farArm, attached} = s;
     const [skin, skinShade, blush] = skins[actor.skin] || skins.light;
     const [hair, hairMid, hairLight] = hairs[actor.look] || hairs.swept;
     const [coat, coatShade, coatLight, accent] = outfit(actor);
     const long = actor.look === 'long', isBob = actor.look === 'bob', waves = actor.look === 'waves';
 
     p.clearRect(0, 0, layer.width, layer.height);
-    for (const [index, {offset, lift}] of legs.entries()) {
-      const hip = (index ? 28 : 22) + (profile && !index ? 2 : 0);
-      const toe = hip + offset, ground = feetY - lift;
-      shape([[hip - 3 + lean, 33 + bob], [hip + 3 + lean, 33 + bob], [toe + 3 + crouch, ground - 4],
-        [toe + 3, ground - 2], [toe - 3, ground - 2]], index ? pants : shadow);
+    auditActor(g, id, s.at(26 + lean + headX, 20 + bob + headY), 16 * s.height / layer.height);
+    for (const [index, {x: toe, y: ground}] of feet.entries()) {
+      const hip = [(index ? 29 : 23) + lean, 31 + bob];
+      const leg = chain(hip, [toe, ground - 3], 5.8, 5.4, -1);
+      ribbon(leg, [3.2, 2.8, 2.5], index ? pants : shadow);
       shape([[toe - 3, ground - 4], [toe + 1, ground - 4], [toe + 5, ground - 2],
         [toe + 5, ground], [toe - 4, ground], [toe - 4, ground - 2]], boot);
       box(toe - 1, ground - 2, 4, 1, index ? cream : coatLight);
     }
 
     p.save();
-    p.translate(lean, bob);
+    p.translate(lean + headX, bob + headY);
     if (long || isBob || waves) {
       const end = long ? 33 : isBob ? 26 : 24;
       if (profile) {
@@ -205,20 +239,31 @@ export function pixelCastRuntime(cast) {
         shape([[15, 13], [18, 12], [18, end - 6], [16, end - 2], [14, end - 3]], hairMid);
       }
     }
-    arm([19, 27], [16 + Math.round(legs[1].offset * .26), 34], ink, coatShade, coatLight, skinShade);
-    shape([[20, 24], [30, 24], [34, 26], [36, 34], [34, 37], [18, 37], [16, 35], [17, 29]], ink);
-    shape([[20, 25], [30, 25], [33, 27], [34, 34], [32, 36], [19, 36], [18, 34]], coat);
-    shape([[30, 26], [33, 27], [34, 34], [32, 36], [26, 36], [30, 33]], coatShade);
-    box(20, 29, 2, 4, coatLight);
-    box(front ? 25 : 27, 29, 1, 6, coatShade);
-    box(front ? 26 : 28, 30, 1, 1, cream);
-    box(front ? 26 : 28, 33, 1, 1, cream);
+    p.restore();
+    arm(farArm, ink, coatShade, coatLight, skinShade);
+    p.save();
+    p.translate(lean, bob);
+    const shoulder = (x, y) => [x + shoulderX, y + shoulderY];
+    shape([shoulder(20, 24), shoulder(30, 24), shoulder(34, 26), [36, 34], [34, 37],
+      [18, 37], [16, 35], shoulder(17, 29)], ink);
+    shape([shoulder(20, 25), shoulder(30, 25), shoulder(33, 27), [34, 34], [32, 36],
+      [19, 36], [18, 34]], coat);
+    shape([shoulder(30, 26), shoulder(33, 27), [34, 34], [32, 36], [26, 36], [30, 33]], coatShade);
+    box(20 + shoulderX, 29 + shoulderY, 2, 3, coatLight);
+    shape([shoulder(27, 29), shoulder(28, 29), [28, 35], [27, 35]], coatShade);
+    box(28 + Math.round(shoulderX * .55), 32, 1, 1, cream);
 
-    box(23, 21, 8, 6, ink);
-    box(24, 21, 6, 6, skinShade);
-    shape([[21, 25], [24, 24], [27, 26], [30, 24], [33, 26], [30, 28], [26, 28]], accent);
-    arm([32, 27], [hand[0] - lean, hand[1] - bob], ink, coat, coatLight, skin, grip);
+    shape([[23 + headX, 21 + headY], [31 + headX, 21 + headY],
+      shoulder(31, 27), shoulder(23, 27)], ink);
+    shape([[24 + headX, 22 + headY], [30 + headX, 22 + headY],
+      shoulder(30, 27), shoulder(24, 27)], skinShade);
+    shape([shoulder(21, 25), shoulder(24, 24), shoulder(27, 26),
+      shoulder(30, 24), shoulder(33, 26), shoulder(30, 28), shoulder(26, 28)], accent);
+    p.restore();
+    arm(nearArm, ink, coat, coatLight, skin, attached);
 
+    p.save();
+    p.translate(lean + headX, bob + headY);
     const gaze = action === 'look' && t < .38 ? 1 : front ? 1 : 2;
     const blink = expression === 'listen'
       ? (profile ? t > .49 && t < .57 : t > .42 && t < .66) : t > .79 && t < .87;
@@ -279,7 +324,7 @@ export function pixelCastRuntime(cast) {
     g.drawImage(layer, 0, 0, s.width, s.height);
     if (auditing) {
       const transform = g.getTransform();
-      const samples = [[26 + lean, 20 + bob], [25 + lean, 10 + bob], [23 + lean, 31 + bob], [31 + lean, 30 + bob]].flatMap(([x, y]) => {
+      const samples = [[26 + lean + headX, 20 + bob + headY], [25 + lean + headX, 10 + bob + headY], [23 + lean, 31 + bob], [31 + lean, 30 + bob]].flatMap(([x, y]) => {
         const point = transform.transformPoint({x: (x + .5) * s.width / layer.width, y: (y + .5) * s.height / layer.height});
         const px = Math.floor(point.x), py = Math.floor(point.y);
         if (px < 0 || py < 0 || px >= g.canvas.width || py >= g.canvas.height) return [];
@@ -294,7 +339,7 @@ export function pixelCastRuntime(cast) {
       if (samples.some(matches)) marks.get(id).push({g, matches, samples});
     }
     g.restore();
-    return handPoint(s);
+    return attachments(s);
   }
 
   function saw(id, output) {

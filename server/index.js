@@ -342,13 +342,17 @@ app.get('/api/projects/:id/credits',(req,res)=>{
   ].filter(Boolean).join('\n')+'\n');
 });
 app.post('/api/projects/:id/edits',async(req,res)=>{
-  const p=load(req.params.id,'project'),{version,index,instruction,motion,caption,undo,background,scope}=req.body;
+  const p=load(req.params.id,'project'),{version,index,instruction,motion,caption,undo,background,scope,repair}=req.body;
   if(version!==p.version)throw fail('项目版本已变化，请刷新页面',409);
-  const before=p.scenes,previousNative=p.native,previousStyleReference=p.generation?.styleReference;
+  const before=p.scenes,previousNative=p.native,previousStyleReference=p.generation?.styleReference,previousQuality=p.generation?.quality;
   const previousArtDirection={palette:p.palette,character:p.character,brief:p.brief,
-    lyricStoryboard:p.lyricStoryboard??null,paperTransitions:p.paperTransitions??null,lightGrade:p.lightGrade??null};
-  const all=scope==='all';
-  const revision=typeof instruction==='string'?instruction.trim().slice(0,1000):'';
+    lyricStoryboard:p.lyricStoryboard??null,paperTransitions:p.paperTransitions??null,lightGrade:p.lightGrade??null,
+    storyDirection:p.storyDirection??null};
+  const repairMotion=repair==='character-motion';
+  if(repairMotion&&(p.engine!=='music-mv'||!p.native))throw fail('此项目需要可编辑的原生动画');
+  const all=repairMotion||scope==='all';
+  const revision=repairMotion?'修复人物动作僵硬、整身倾斜、头发或头颈与身体脱离。':
+    typeof instruction==='string'?instruction.trim().slice(0,1000):'';
   function keepPrevious(){
     p.previous=before;
     if(previousNative){
@@ -356,20 +360,21 @@ app.post('/api/projects/:id/edits',async(req,res)=>{
       p.previousArtDirection=previousArtDirection;
     }
     p.previousStyleReference=previousStyleReference;
+    p.previousQuality=previousQuality;
   }
   function nextVersion(){
     if(load(p.id,'project').version!==version)throw fail('项目版本已变化，请刷新页面',409);
     p.version++;
   }
-  if(revision&&p.engine==='music-mv'&&background===true){
+  if(revision&&p.engine==='music-mv'&&(background===true||repairMotion)){
     if(!process.env.XIU_API_KEY)throw fail('请先配置导演模型',503);
-    if(!Number.isInteger(index)||!p.scenes[index])throw fail('请选择镜头');
+    if(!all&&(!Number.isInteger(index)||!p.scenes[index]))throw fail('请选择镜头');
     const id='edit-'+p.id+'-'+version;
     const running=generations.get(id);
     if(running?.status==='working')return res.status(202).json({id,...running});
     const asset=p.assetId?load(p.assetId,'audio'):null;
     keepPrevious();
-    return res.status(202).json(startGeneration(p,'edit',stage=>reviseSkillScene(p,asset,revision,index,stage,all),
+    return res.status(202).json(startGeneration(p,'edit',stage=>reviseSkillScene(p,asset,revision,index,stage,all,repairMotion),
       '修改后的画面未通过渲染检查，请重试',{id,beforeSave:nextVersion}));
   }
   if(undo && p.previous){
@@ -379,8 +384,11 @@ app.post('/api/projects/:id/edits',async(req,res)=>{
     if(p.generation){
       if(p.previousStyleReference)p.generation.styleReference=p.previousStyleReference;
       else delete p.generation.styleReference;
+      if(p.previousQuality)p.generation.quality=p.previousQuality;
+      else delete p.generation.quality;
     }
     delete p.previousStyleReference;
+    delete p.previousQuality;
     if(p.generation?.progress?.kind==='edit')delete p.generation.progress;
   }
   else{

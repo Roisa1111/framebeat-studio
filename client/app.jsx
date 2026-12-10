@@ -818,7 +818,7 @@ function App() {
     document.getElementById('monitor')?.scrollIntoView({block: 'nearest'});
   }
   function edit(change) {
-    const background = Boolean(change.instruction && project.engine === 'music-mv');
+    const background = Boolean((change.instruction || change.repair) && project.engine === 'music-mv');
     const frame = displayedFrame.current, index = playingShot.current;
     requestPause(n => n + 1);
     run(background ? '正在修改画面…' : '正在更新分镜…', async () => {
@@ -1190,6 +1190,8 @@ function App() {
               {project.character?.name && <div className="character"><small>角色设定</small><strong>{project.character.name}</strong><p>{project.character.description}</p></div>}
               {shot?.sync && <div className="character"><small>歌曲同步</small><p>{shot.sync}</p></div>}
               {project.theme && <p className="theme">{project.theme}</p>}
+              {project.native && <button className="lyric-design" type="button" disabled={!config?.configured}
+                onClick={() => edit({repair:'character-motion'})}><Sparkles size={15}/> 修复整段人物动作</button>}
               {project.previous && <div className="edit-row"><button onClick={() => edit({undo: true})}><RotateCcw size={14}/> 撤销</button></div>}
               <form className="ai-revision" onSubmit={event=>{event.preventDefault();if(instruction.trim())edit({instruction});}}>
                 {project.native && <label className="revision-scope">修改范围

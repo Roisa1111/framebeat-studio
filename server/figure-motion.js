@@ -53,5 +53,58 @@ export function figureMotionRuntime() {
     return {outline, seam, angle: Math.atan2(lower[1], lower[0])};
   }
 
-  window.FigureMotion = {elbow, chain, sleeve};
+  const clamp = value => Math.min(1, Math.max(0, value));
+  const mix = (a, b, t) => a + (b - a) * t;
+  const ease = value => {
+    const p = clamp(value);
+    return p * p * (3 - 2 * p);
+  };
+
+  function travel(u) {
+    const ramp = .12;
+    if (u < ramp) return u * u / (2 * ramp * (1 - ramp));
+    if (u > 1 - ramp) return 1 - travel(1 - u);
+    return (u - ramp / 2) / (1 - ramp);
+  }
+
+  // Feet use world anchors. The pelvis moves independently between them.
+  function groundedWalk(distance, rise, u, stance, stride, lift) {
+    if (!distance) return {advance: 0, height: 0, feet: stance.map(x => ({x, y: 0, lift: 0})), swing: 0, weight: 0};
+    const steps = Math.max(2, Math.ceil(distance / stride));
+    const progress = travel(clamp(u)), phase = steps * progress, step = distance / steps;
+    const motion = ease(phase / .7) * ease((steps - phase) / .7);
+    const advance = distance * progress, height = rise * progress;
+    const feet = stance.map((rest, index) => {
+      const last = steps - 1 - ((steps - 1 - index) % 2);
+      const turn = Math.min(last, Math.max(index, Math.floor((phase - index) / 2) * 2 + index));
+      const swing = clamp((phase - turn - .10) / .78);
+      const landing = t => t >= steps - 2 ? distance + rest : (t + 1.24) * step + rest * .35;
+      const from = turn === index ? rest : landing(turn - 2), to = landing(turn);
+      const heightAt = x => rise * clamp(x / distance);
+      const move = ease((swing - .06) / .88);
+      const up = swing > 0 && swing < 1 ? Math.sin(Math.PI * swing) ** 2 * lift * Math.min(1, step / 5) : 0;
+      return {x: mix(from, to, move) - advance,
+        y: mix(heightAt(from), heightAt(to), move) - up - height, lift: up};
+    });
+    return {advance, height, feet, swing: Math.cos(Math.PI * phase) * motion, weight: Math.sin(Math.PI * phase) * motion};
+  }
+
+  let checking = false;
+  const seen = new Set();
+  function beginFrame() {
+    checking = true;
+    seen.clear();
+  }
+  function actor(g, id, point, height) {
+    if (!checking) return;
+    const matrix = g.getTransform();
+    const scale = Math.max(.01, Math.abs(matrix.a), Math.abs(matrix.d));
+    if (matrix.d < 0 || Math.max(Math.abs(matrix.b), Math.abs(matrix.c)) / scale > .035) {
+      throw Error('角色 ' + id + ' 绕整体旋转或倾斜。保持脚底支点，用下蹲、关节与重心变化完成动作。');
+    }
+    const center = matrix.transformPoint({x: point[0], y: point[1]});
+    if (center.x >= 0 && center.x < g.canvas.width && center.y >= -height * .20 && center.y < g.canvas.height) seen.add(id);
+  }
+
+  window.FigureMotion = {elbow, chain, sleeve, groundedWalk, ease, travel, beginFrame, actor, saw: id => seen.has(id)};
 }

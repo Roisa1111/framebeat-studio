@@ -95,11 +95,15 @@ function childRuntime() {
     g.save();
     try {
       applyCamera(g, shot);
-      if (VERIFY_CAST) window.PixelCast?.beginFrame();
+      if (VERIFY_CAST) {
+        FigureMotion.beginFrame();
+        window.PixelCast?.beginFrame();
+      }
       await art.draw(g, t, shot);
       if (VERIFY_CAST && shot.progress >= .30 && shot.progress <= .72) {
-        const missing = shot.visual?.onScreen?.find(id => !window.PixelCast.saw(id, g));
-        if (missing) throw Error('第 ' + (shot.index + 1) + ' 镜中段缺少已排定的像素人物 ' + missing);
+        const missing = shot.visual?.onScreen?.find(id => !
+          (window.PixelCast ? window.PixelCast.saw(id, g) : FigureMotion.saw(id)));
+        if (missing) throw Error('第 ' + (shot.index + 1) + ' 镜中段缺少已排定的角色 ' + missing);
       }
     } finally {
       g.restore();
@@ -300,7 +304,7 @@ export async function nativePage(project, directory, sourceOverride, {verifyCast
   const boot = `window.FRAMEBEAT_EMBED = true;
 const {width: W, height: H, frames, scenes: SCENES, character: CHARACTER, story: STORY, song: SONG, lyrics: LYRICS, authoredLyrics: USE_AUTHORED_LYRICS, officialCollage: USE_PAPER_COLLAGE, transitions: PAPER_TRANSITIONS, sceneLight: SCENE_LIGHT, alignedLyrics} = ${literal(meta)};
 const FPS = 24, DURATION = frames / FPS;
-const VERIFY_CAST = ${Boolean(verifyCast && pixelCast)};
+const VERIFY_CAST = ${Boolean(verifyCast && (pixelCast || figures))};
 window.SONG = SONG;
 window.LYRICS = LYRICS;
 window.FRAMEBEAT_LYRIC_TIMING = alignedLyrics ? {tail: 0, gap: 0, lead: 0, pop: .08} : undefined;

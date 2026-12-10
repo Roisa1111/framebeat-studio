@@ -10,7 +10,7 @@ walk 用固定起点 x 和终点 toX，朝行进方向呈三分之二侧身。u 
 // Serialized into the same sandbox that serves playback and exports frames.
 export function storyFiguresRuntime(style, cast) {
   const actors = new Map(cast.map(actor => [actor.id, actor]));
-  const {chain, sleeve} = window.FigureMotion;
+  const {chain, sleeve, travel, actor: auditActor} = window.FigureMotion;
   const clamp = x => Math.max(0, Math.min(1, x));
   const blend = (a, b, t) => a + (b - a) * t;
   const ease = x => clamp(x) ** 2 * (3 - 2 * clamp(x));
@@ -23,13 +23,6 @@ export function storyFiguresRuntime(style, cast) {
   const thigh = 23, shin = 23, legReach = thigh + shin - .5;
   const stance = [-11, 11];
   const walkPoses = [[0, 0], [.19, 1.65], [.48, 0], [.77, -1.15], [1, 0]];
-
-  function travel(u) {
-    const ramp = .12;
-    if (u < ramp) return u * u / (2 * ramp * (1 - ramp));
-    if (u > 1 - ramp) return 1 - travel(1 - u);
-    return (u - ramp / 2) / (1 - ramp);
-  }
 
   // Ground targets are independent of the pelvis, as in Spine's Spineboy example.
   function gait(x, y, target, scale, u, direction, near) {
@@ -234,6 +227,7 @@ export function storyFiguresRuntime(style, cast) {
     const actor = actors.get(id);
     if (!actor) throw Error('StoryFigures 未定义角色 ' + id);
     const p = solve(options);
+    auditActor(context, id, [p.go.x + p.head[0] * p.scale, p.go.y + p.head[1] * p.scale], 66 * p.scale);
     const [skin, blush] = palette[actor.skin];
     const width = 244, height = 244, anchorX = 122, anchorY = 222;
     const density = Math.min(5, Math.max(1, Math.ceil(p.scale)));
